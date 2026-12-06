@@ -1,17 +1,13 @@
-name: Classic firmware and web flasher
-
+name: Classic Voice firmware and web flasher
 on:
   push:
-    branches: [classic]
+    branches: [classic-voice]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
-  group: stackchan-classic-build
+  group: stackchan-classic-voice
   cancel-in-progress: true
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,17 +17,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Test pitch limits and UART packets
-        shell: bash
-        run: |
-          set -euo pipefail
-          c++ -std=c++17 -Wall -Wextra -Werror firmware/tests/pitch_safety_test.cpp -o /tmp/pitch_safety_test
-          /tmp/pitch_safety_test
-          c++ -std=gnu++17 -I firmware/tests/servo_bus_stubs firmware/tests/servo_bus_test.cpp firmware/main/hal/drivers/FTServo_Arduino/src/SCS.cpp firmware/main/hal/drivers/FTServo_Arduino/src/SCSCL.cpp -o /tmp/servo_bus_test
-          /tmp/servo_bus_test
-          c++ -std=c++17 -I firmware/main firmware/tests/motion_math_test.cpp firmware/main/stackchan/motion/motion_math.cpp -o /tmp/motion_math_test
-          /tmp/motion_math_test
-      - name: Build original M5Stack firmware
+      - name: Build original firmware with voice-only adapter
         shell: bash
         working-directory: firmware
         run: |
@@ -39,20 +25,29 @@ jobs:
           git config --global --add safe.directory "*"
           . /opt/esp/idf/export.sh
           python3 ./fetch_repos.py
+          test "$(git -C xiaozhi-esp32 rev-parse HEAD)" = 49b4380b3faa0ceadd28a3e78aaf0f311c46c57e
+          python3 ./prepare_voice.py
           idf.py set-target esp32s3
           idf.py build
-          idf.py merge-bin -o stackchan-classic-merged.bin
-          test -s build/stackchan-classic-merged.bin
           mkdir -p ../site
-          cp ../web-flasher/index.html ../web-flasher/manifest.json ../site/
-          cp build/stackchan-classic-merged.bin ../site/
-          (cd ../site && sha256sum stackchan-classic-merged.bin > SHA256SUMS.txt)
+          python3 - <<'PY'
+          import json, pathlib, shutil
+          build = pathlib.Path("build")
+          args = json.loads((build / "flasher_args.json").read_text())
+          app = args["app"]
+          assert int(app["offset"], 0) == 0x20000, app
+          binary = build / app["file"]
+          assert 0 < binary.stat().st_size <= 0x4f0000
+          shutil.copyfile(binary, "../site/stackchan-voice-app.bin")
+          shutil.copyfile(build / "partition_table/partition-table.bin", "../site/partition-table-reference.bin")
+          PY
+          cp ../web-flasher/index.html ../web-flasher/manifest.json ../web-flasher/manifest-ota1.json ../site/
+          (cd ../site && sha256sum stackchan-voice-app.bin partition-table-reference.bin > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: stackchan-classic-site
+          name: stackchan-classic-voice-site
           path: site/
           if-no-files-found: error
-
   publish:
     needs: build
     runs-on: ubuntu-latest
@@ -62,9 +57,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: stackchan-classic-site
+          name: stackchan-classic-voice-site
           path: classic
-      - name: Persist tested installer for future Pages deployments
+      - name: Publish compiled installer
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -72,12 +67,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          (cd classic && sha256sum -c SHA256SUMS.txt && zip -q ../stackchan-classic-site.zip index.html manifest.json stackchan-classic-merged.bin SHA256SUMS.txt)
+          (cd classic && sha256sum -c SHA256SUMS.txt && zip -q ../stackchan-classic-site.zip *)
           if ! gh release view classic-current --repo "$REPO" >/dev/null 2>&1; then
-            gh release create classic-current --repo "$REPO" --target "$COMMIT" --prerelease --title "StackChan Classic 1.6.2-classic.1" --notes "Original M5Stack firmware with pitch and Xiaozhi audio fixes. Hardware validation pending."
+            gh release create classic-current --repo "$REPO" --target "$COMMIT" --prerelease --title "StackChan Classic Voice" --notes "Experimental app-only audio update."
           fi
           gh release upload classic-current stackchan-classic-site.zip --clobber --repo "$REPO"
-      - name: Trigger Pages publication from authorized main branch
+          gh release edit classic-current --repo "$REPO" --title "StackChan Classic Voice 1.6.2-voice.1" --notes "Official v1.6.2 plus isolated audio adapter. Verify partition table and active slot. Hardware validation pending."
+      - name: Trigger shared Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

@@ -1,38 +1,22 @@
-# StackChan Classic 1.6.2-classic.1
+# StackChan Classic Voice 1.6.2-voice.1
 
-Firmware oparty na oficjalnym M5Stack StackChan (commit `28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400`), bez aplikacji i modyfikacji Community Suite. Zachowuje oryginalną twarz, menu i agenta Xiaozhi. Przeniesiono poprawki EMO.6: limit głowy 55° z celem 45°, ograniczenie na magistrali serwa, walidację kalibracji, bufor audio, synchronizację dekodera/TTS oraz ruch ust według PCM. Język i głos TTS należy ustawić w konfiguracji agenta Xiaozhi (polski). Instalator: https://mpuchara.github.io/StackChan_EMO/classic/ . Testy sprzętowe pozostają wymagane. Aktualizacja fabryczna OTA może nadpisać tę wersję i usunąć ograniczenia.
+Punkt wyjścia: oficjalny M5Stack StackChan v1.6.2 (28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400). Wszystkie oryginalne pliki firmware przed adapterem odpowiadają upstream bajt w bajt. Nie przenosimy zmian EMO/Classic, w tym limitu głowy, animacji ani ustawień Wi-Fi. Uważaj na skrajne ruchy serwa.
 
-## Oficjalna dokumentacja upstream
+## Głos
 
-# StackChan Open-Source
+Inspiracja: mpuchara/Espen, scripts/prepare.py (utrzymywanie stanu Speaking do końca rzeczywistego playbacku). Adapter firmware/prepare_voice.py nakładany po oficjalnym patchu M5Stack modyfikuje wyłącznie application.cc/.h oraz audio_service.cc/.h Xiaozhi v2.5.2. Zachowuje fabryczne parowanie, OTA, transport, MCP, twarz, język UI i kodek CoreS3. Początkowe pakiety nie giną pomiędzy TTS start a przejściem stanu; 350 ms tolerancji na końcowe pakiety i oczekiwanie na opróżnienie toru PCM; jednorazowy prefill maks. 180 ms, 4 ramki PCM, 3.6 s pakietów Opus, wyższy priorytet dekodera/głośnika. W półdupleksie wyłączony wake-word podczas TTS, dotyk pozostaje. Głos i język odpowiedzi zależą od ustawień agenta Xiaozhi, nie od dekodera. Nie przenosimy sterowników mikrofonu P4 na S3.
 
-<img src="https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1205/K151_stack_chan_main_pictures_01.webp" width="60%">
+## Instalacja (tylko po udanym CI)
 
-Here are StackChan related open-source resources, including source code of the StackChan firmware, remote controller firmware, mobile app (iOS and Android), and server. 
+https://mpuchara.github.io/StackChan_EMO/classic/
 
-Update of this repo could be a little late than the released firmware and mobile app. 
+Nie wgrywaj merged-binary ani nie kasuj flash: poprzednia instalacja mogła nadpisać NVS, co jest jedną z hipotez problemu parowania. Nowy instalator zapisuje wyłącznie aplikację. Wymaga zweryfikowanej fabrycznej wersji 1.6.2, zgodności tabeli partycji i assets oraz ustalenia aktywnego slotu z logów bootloadera: OTA_0 0x20000 lub OTA_1 0x510000. Zrób pełną kopię flash, porównaj tabelę z referencją, nie zaznaczaj Erase device. Nie instaluj przy niezgodności lub niepewności. Nie nadpisujemy NVS, otadata, bootloadera, tabeli partycji ani assets. Zachowanie parowania na fizycznym urządzeniu wymaga testu; fabryczne binarium może różnić się od opublikowanego kodu źródłowego.
 
-----
+## Testy akceptacyjne
 
-<img src="https://cdn.shopify.com/s/files/1/0056/7689/2250/files/5a589623895f65487717894d9240f6b8.png" width="60%">
+- Sprawdź połączenie z istniejącą aplikacją bez ponownego parowania, restart i ponowne połączenie.
+- 10 odpowiedzi po polsku (krótkie i 30–60 s), brak uciętych sylab, log Voice TTS z dropped=0.
+- Dotyk w trakcie mowy, ponowna odpowiedź, utrata Wi-Fi, kamera, tryb MOVE/DANCE (ostrożnie, fabryczny zakres).
+- Porównaj identyczny głos Xiaozhi i prompt na Espen i StackChan. Kompilacja nie potwierdza płynności lub zgodności sprzętowej.
 
-**StackChan is a super kawaii AI desktop robot co-created by M5Stack and the user community.** It uses the M5Stack **flagship IoT development kit [CoreS3](https://docs.m5stack.com/en/core/CoreS3)** as its main controller, powered by an ESP32-S3 SoC featuring a 240 MHz dual-core processor, with 16MB Flash and 8MB PSRAM onboard, and supporting Wi-Fi and BLE. The main unit also integrates a 2.0-inch capacitive touch display with a high-strength glass cover, a 0.3 MP camera, a proximity & ambient light sensor, a 9-axis IMU (accelerometer + gyroscope + magnetometer), a microSD card slot, a 1W speaker, dual microphones, and power/reset buttons. 
-
-The **robot body**, connected to the main unit, includes a USB-C interface for power and data, a 550 mAh battery, two feedback servos (360-degree continuous rotation on the horizontal axis and 90-degree movement on the vertical axis), two rows totaling 12 RGB LEDs, infrared transmitter and receiver, a three-zone touch panel, and a full-featured NFC module. 
-
-The **factory firmware** is feature-rich, including an AI Agent, lively and expressive animations, ESP-NOW wireless remote control, and online app downloads. It can connect to a mobile app for video viewing, remote avatar control, and more, and also supports online updates (OTA). The product also supports programming via Arduino, UiFlow2, and other methods, and can connect to various expansion units in the M5Stack ecosystem, making it easy to implement a wide range of custom functions. 
-
-> ⚠️ Do not forcibly rotate any movable parts connected to the motors by hand when you are unsure whether the motors are powered and under control, as this may cause hardware damage. 
-
-- Purchase link: [M5Stack Official Store](https://shop.m5stack.com/products/stackchan-kawaii-co-created-open-source-ai-desktop-robot) | [淘宝 Taobao](https://item.taobao.com/item.htm?id=1042238294510)
-
-- Product document page: [English](https://docs.m5stack.com/en/StackChan) | [日本語](https://docs.m5stack.com/ja/StackChan) | [中文](https://docs.m5stack.com/zh_CN/StackChan)
-
-- Board support package: https://github.com/m5stack/StackChan-BSP
-
-Thank you to the contributors of the StackChan community, especially: 
-
-| ![](https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1205/avatar_stack_chan.jpg) | ![](https://m5stack-doc.oss-cn-shenzhen.aliyuncs.com/1205/avatar_takao.jpg) |
-| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
-| [@stack_chan](https://x.com/stack_chan)                                          | [@mongonta555](https://x.com/mongonta555)                                   |
-| Shinya Ishikawa                                                                  | Takao Akaki                                                                 |
+Upstream: https://github.com/m5stack/StackChan/tree/28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400

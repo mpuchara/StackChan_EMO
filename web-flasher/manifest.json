@@ -1,13 +1,14 @@
 {
-  "name": "StackChan Classic",
-  "version": "1.6.2-classic.1",
+  "name": "StackChan Classic Voice",
+  "version": "1.6.2-voice.1",
+  "new_install_prompt_erase": true,
   "builds": [
     {
       "chipFamily": "ESP32-S3",
       "parts": [
         {
-          "path": "stackchan-classic-merged.bin",
-          "offset": 0
+          "path": "stackchan-voice-app.bin",
+          "offset": 131072
         }
       ]
     }
