@@ -9,8 +9,6 @@
 #include <smooth_ui_toolkit.hpp>
 #include <hal/hal.h>
 #include <cstdint>
-#include <algorithm>
-#include <hal/native_audio_meter.h>
 
 namespace stackchan {
 
@@ -21,9 +19,8 @@ public:
      * @param mouthIntervalMs 嘴巴开合频率（默认 180ms）
      * @param enableMotion 是否在说话时伴随头部微动
      */
-    SpeakingModifier(uint32_t destroyAfterMs = 0, uint32_t mouthIntervalMs = 180, bool enableMotion = true,
-                     bool nativeAudio = false)
-        : _mouth_interval_ms(mouthIntervalMs), _enable_motion(enableMotion), _native_audio(nativeAudio)
+    SpeakingModifier(uint32_t destroyAfterMs = 0, uint32_t mouthIntervalMs = 180, bool enableMotion = true)
+        : _mouth_interval_ms(mouthIntervalMs), _enable_motion(enableMotion)
     {
         uint32_t now = GetHAL().millis();
 
@@ -62,20 +59,14 @@ public:
         // 嘴巴开合动画
         if (now >= _next_mouth_tick) {
             _next_mouth_tick = now + _mouth_interval_ms;
-            if (_native_audio) {
-                const int target = emo::native_audio_mouth_weight();
-                _mouth_weight = target == 0 ? 0 : (target * 3 + _mouth_weight) / 4;
-                stackchan.avatar().mouth().setWeight(_mouth_weight);
-            } else {
-                animate_mouth(stackchan.avatar());
-            }
+            animate_mouth(stackchan.avatar());
         }
 
         // 身体微动动作
         if (_enable_motion && now >= _next_motion_tick) {
             // 随机下一个动作的时间 (1.5s ~ 2.5s)
             _next_motion_tick = now + Random::getInstance().getInt(1500, 2500);
-            if (!_native_audio || emo::native_audio_mouth_weight() > 8) perform_subtle_speaking_motion(stackchan);
+            perform_subtle_speaking_motion(stackchan);
         }
     }
 
@@ -94,7 +85,7 @@ private:
     void perform_subtle_speaking_motion(Modifiable& stackchan)
     {
         auto& motion = stackchan.motion();
-        if (motion.isModifyLocked() || motion.isMoving()) {
+        if (motion.isMoving()) {
             return;
         }
 
@@ -130,12 +121,6 @@ private:
             target_pitch += Random::getInstance().getInt(-20, 20);
         }
 
-        if (_native_audio) {
-            // Small conversational gestures only; the global pitch cap remains active.
-            target_pitch = std::clamp<int32_t>(target_pitch, 30, 250);
-            target_yaw = std::clamp<int32_t>(target_yaw, -800, 800);
-            speed = 260;
-        }
         motion.moveWithSpeed(target_yaw, target_pitch, speed);
     }
 
@@ -155,8 +140,6 @@ private:
     bool _enable_motion        = false;
     bool _is_mouth_open        = false;
     bool _need_get_prev_angles = true;
-    bool _native_audio = false;
-    int _mouth_weight = 0;
 
     uitk::Vector2i _prev_angles;
 };

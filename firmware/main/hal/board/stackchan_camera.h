@@ -9,7 +9,6 @@ public:
 
     bool Capture() override;
     bool StreamCaptures();
-    bool CaptureSnapshot(); // fresh frame, no LVGL preview
 
     auto TryLockFrame()
     {

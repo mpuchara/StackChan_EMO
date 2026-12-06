@@ -42,19 +42,16 @@ void AppAppCenter::onOpen()
         loading_page = std::make_unique<view::LoadingPage>(0xF4A354, 0x332609);
     }
 
-    // Start network only when using online stores (SD Card tab works 100% offline!)
-    if (GetHAL().getAppStoreSource() != 2) {
-        GetHAL().startNetwork([&](std::string_view msg) {
-            LvglLockGuard lock;
-            loading_page->setMessage(msg);
-        });
-    }
+    // Start network
+    GetHAL().startNetwork([&](std::string_view msg) {
+        LvglLockGuard lock;
+        loading_page->setMessage(msg);
+    });
 
     // Fetch app list
     {
         LvglLockGuard lock;
-        loading_page->setMessage(GetHAL().getAppStoreSource() == 2 ? "Scanning /sd/apps/..."
-                                                                   : "Fetching app list...");
+        loading_page->setMessage("Fetching app list...");
     }
     _app_list = GetHAL().fetchAppList();
 
@@ -63,7 +60,7 @@ void AppAppCenter::onOpen()
     // Destroy loading page
     loading_page.reset();
 
-    _app_list_page = std::make_unique<view::AppListPage>(_app_list, GetHAL().getAppStoreSource());
+    _app_list_page = std::make_unique<view::AppListPage>(_app_list);
 
     view::create_home_indicator([&]() { close(); }, 0xFFDF9A, 0x47330A);
     view::create_status_bar(0xFFDF9A, 0x47330A);
@@ -72,57 +69,12 @@ void AppAppCenter::onOpen()
 void AppAppCenter::onRunning()
 {
     if (_launch_requested) {
-        _launch_requested = false;
-        const bool ok     = GetHAL().launchApp(_app_list[_selected_index].firmwareUrl, [&](int percent) {
+        GetHAL().launchApp(_app_list[_selected_index].firmwareUrl, [&](int percent) {
             LvglLockGuard lock;
             if (_app_install_page) {
                 _app_install_page->setProgress(percent);
             }
         });
-        if (!ok) {
-            LvglLockGuard lock;
-            if (_app_install_page) {
-                _app_install_page->setError("Download failed.\nCheck Wi-Fi and try again.");
-            }
-        }
-    }
-
-    int switch_target = -1;
-    {
-        LvglLockGuard lock;
-        if (_app_list_page) {
-            switch_target = _app_list_page->checkStoreSwitch();
-        }
-    }
-
-    if (switch_target >= 0) {
-        GetHAL().setAppStoreSource(switch_target);
-
-        std::unique_ptr<view::LoadingPage> loading_page;
-        {
-            LvglLockGuard lock;
-            _app_list_page.reset();
-            view::destroy_home_indicator();
-            view::destroy_status_bar();
-            loading_page = std::make_unique<view::LoadingPage>(0xF4A354, 0x332609);
-            loading_page->setMessage(switch_target == 2 ? "Scanning /sd/apps/..." : "Fetching app list...");
-        }
-
-        if (switch_target != 2) {
-            GetHAL().startNetwork([&](std::string_view msg) {
-                LvglLockGuard lock;
-                loading_page->setMessage(msg);
-            });
-        }
-
-        _app_list = GetHAL().fetchAppList();
-
-        LvglLockGuard lock;
-        loading_page.reset();
-        _app_list_page = std::make_unique<view::AppListPage>(_app_list, GetHAL().getAppStoreSource());
-        view::create_home_indicator([&]() { close(); }, 0xFFDF9A, 0x47330A);
-        view::create_status_bar(0xFFDF9A, 0x47330A);
-        return;
     }
 
     LvglLockGuard lock;
@@ -140,20 +92,12 @@ void AppAppCenter::onRunning()
         if (_app_detail_page->checkBack()) {
             mclog::tagInfo(getAppInfo().name, "back to app list");
             _app_detail_page.reset();
-            _app_list_page = std::make_unique<view::AppListPage>(_app_list, GetHAL().getAppStoreSource());
+            _app_list_page = std::make_unique<view::AppListPage>(_app_list);
         } else if (_app_detail_page->checkLaunch()) {
             mclog::tagInfo(getAppInfo().name, "launch app");
             _app_detail_page.reset();
             _app_install_page = std::make_unique<view::AppInstallPage>(_app_list[_selected_index]);
             _launch_requested = true;
-        }
-    }
-
-    if (_app_install_page) {
-        if (_app_install_page->checkBack()) {
-            mclog::tagInfo(getAppInfo().name, "back from failed install");
-            _app_install_page.reset();
-            _app_list_page = std::make_unique<view::AppListPage>(_app_list, GetHAL().getAppStoreSource());
         }
     }
 

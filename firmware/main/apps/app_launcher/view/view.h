@@ -34,8 +34,19 @@ public:
     void update();
 
 private:
-    lv_obj_t* _grid = nullptr;
+    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Container>> _icon_panels;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Image>> _icon_images;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Container>> _lr_indicator_panels;
+    std::vector<std::unique_ptr<uitk::lvgl_cpp::Image>> _lr_indicators_images;
+
+    std::unique_ptr<uitk::AnimateVector2> _startup_anim;
+
     int _clicked_app_id = -1;
+    State_t _state      = STATE_STARTUP;
+
+    void handle_state_startup();
+    void handle_state_normal();
 };
 
 /**
@@ -58,10 +69,7 @@ private:
     std::unique_ptr<uitk::lvgl_cpp::Container> _left_eye;
     std::unique_ptr<uitk::lvgl_cpp::Container> _right_eye;
     std::unique_ptr<uitk::lvgl_cpp::Container> _mouth;
-    lv_obj_t* _avatar_img          = nullptr;
-    lv_image_dsc_t _avatar_imgs[4] = {};
-    bool _use_custom_avatar        = false;
-    int _color_index               = 0;
+    int _color_index = 0;
 };
 
 }  // namespace view

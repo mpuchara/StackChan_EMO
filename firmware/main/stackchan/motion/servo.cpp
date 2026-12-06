@@ -5,8 +5,6 @@
  */
 #include "servo.h"
 #include <hal/hal.h>
-#include <algorithm>
-#include <cmath>
 
 using namespace uitk;
 
@@ -29,7 +27,6 @@ static SpringOptions_t _default_spring_options = {
 
 void Servo::init()
 {
-    std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     apply_default_spring_options();
 
     _angle_anim.teleport(getCurrentAngle());
@@ -40,30 +37,16 @@ void Servo::init()
 
 void Servo::update()
 {
-    std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     // Keep update in at most 50Hz
-    const uint32_t now = GetHAL().millis();
-    const uint32_t elapsed = now - _last_tick;
-    if (elapsed < 20) return;
-    _last_tick = now;
+    if (GetHAL().millis() - _last_tick < 20) {
+        return;
+    }
+    _last_tick = GetHAL().millis();
 
     // Apply animation
     if (!_angle_anim.done()) {
-        // Integrate real elapsed time in bounded substeps: no five-fold slowdown
-        // when the display or OS schedules the controller later than 20 ms.
-        uint32_t remaining = std::min(elapsed, uint32_t{60});
-        while (remaining && !_angle_anim.done()) {
-            const uint32_t step = std::min(remaining, uint32_t{20});
-            _angle_anim.updateWithDelta(step / 1000.0f);
-            remaining -= step;
-        }
-        // Clamp the animation itself, not just its eventual target. A custom
-        // spring from a remote client must never emit an out-of-range value.
-        const float value = _angle_anim.directValue();
-        const int angle = std::isfinite(value) ?
-            static_cast<int>(std::clamp(value, static_cast<float>(_angle_limit.x), static_cast<float>(_angle_limit.y))) :
-            _angle_limit.x;
-        set_angle_impl(angle);
+        _angle_anim.updateWithDelta(0.02f);  // Fixed delta time for consistency
+        set_angle_impl(static_cast<int>(_angle_anim.directValue()));
     }
 
     // Snap to target angle when animation ends
@@ -73,9 +56,9 @@ void Servo::update()
     }
 
     // Auto release torque on rest
-    else if (_auto_torque_release_enabled) {
+    else if (_auto_torque_release_enabled && !isMoving()) {
         if (GetHAL().millis() - _last_torque_check_tick > 200) {
-            if (!isMoving() && getTorqueEnabled()) {
+            if (getTorqueEnabled()) {
                 setTorqueEnabled(false);
             }
             _last_torque_check_tick = GetHAL().millis();
@@ -85,17 +68,15 @@ void Servo::update()
 
 void Servo::move(int angle)
 {
-    std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     apply_default_spring_options();
     update_angle_anim_target(angle);
 }
 
 void Servo::moveWithSpringParams(int angle, float stiffness, float damping)
 {
-    std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     _angle_anim.springOptions().visualDuration = 0.0f;  // Disable timing override
-    _angle_anim.springOptions().stiffness      = std::isfinite(stiffness) ? std::clamp(stiffness, 10.0f, 650.0f) : 170.0f;
-    _angle_anim.springOptions().damping        = std::isfinite(damping) ? std::clamp(damping, 1.0f, 100.0f) : 26.0f;
+    _angle_anim.springOptions().stiffness      = stiffness;
+    _angle_anim.springOptions().damping        = damping;
 
     update_angle_anim_target(angle);
 }
@@ -108,13 +89,11 @@ void Servo::moveWithSpeed(int angle, int speed)
 
 int Servo::getCurrentAngle()
 {
-    std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     return _angle_anim.directValue();
 }
 
 bool Servo::isMoving()
 {
-    std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     return _angle_anim.done() == false || is_moving_impl();
 }
 
@@ -130,8 +109,8 @@ void Servo::update_angle_anim_target(int angle)
 {
     angle = uitk::clamp(angle, _angle_limit.x, _angle_limit.y);
 
-    if (_auto_angle_sync_enabled && _angle_anim.done()) {
-        _angle_anim.teleport(uitk::clamp(getCurrentAngle(), _angle_limit.x, _angle_limit.y));
+    if (_auto_angle_sync_enabled) {
+        _angle_anim.teleport(getCurrentAngle());  // Use current angle as start
     }
     _angle_anim             = angle;  // Apply new target
     _snap_to_target_on_rest = true;
