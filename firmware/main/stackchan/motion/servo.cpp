@@ -42,14 +42,21 @@ void Servo::update()
 {
     std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
     // Keep update in at most 50Hz
-    if (GetHAL().millis() - _last_tick < 20) {
-        return;
-    }
-    _last_tick = GetHAL().millis();
+    const uint32_t now = GetHAL().millis();
+    const uint32_t elapsed = now - _last_tick;
+    if (elapsed < 20) return;
+    _last_tick = now;
 
     // Apply animation
     if (!_angle_anim.done()) {
-        _angle_anim.updateWithDelta(0.02f);  // Fixed delta time for consistency
+        // Integrate real elapsed time in bounded substeps: no five-fold slowdown
+        // when the display or OS schedules the controller later than 20 ms.
+        uint32_t remaining = std::min(elapsed, uint32_t{60});
+        while (remaining && !_angle_anim.done()) {
+            const uint32_t step = std::min(remaining, uint32_t{20});
+            _angle_anim.updateWithDelta(step / 1000.0f);
+            remaining -= step;
+        }
         // Clamp the animation itself, not just its eventual target. A custom
         // spring from a remote client must never emit an out-of-range value.
         const float value = _angle_anim.directValue();
@@ -66,9 +73,9 @@ void Servo::update()
     }
 
     // Auto release torque on rest
-    else if (_auto_torque_release_enabled && !isMoving()) {
+    else if (_auto_torque_release_enabled) {
         if (GetHAL().millis() - _last_torque_check_tick > 200) {
-            if (getTorqueEnabled()) {
+            if (!isMoving() && getTorqueEnabled()) {
                 setTorqueEnabled(false);
             }
             _last_torque_check_tick = GetHAL().millis();
@@ -123,7 +130,7 @@ void Servo::update_angle_anim_target(int angle)
 {
     angle = uitk::clamp(angle, _angle_limit.x, _angle_limit.y);
 
-    if (_auto_angle_sync_enabled) {
+    if (_auto_angle_sync_enabled && _angle_anim.done()) {
         _angle_anim.teleport(uitk::clamp(getCurrentAngle(), _angle_limit.x, _angle_limit.y));
     }
     _angle_anim             = angle;  // Apply new target

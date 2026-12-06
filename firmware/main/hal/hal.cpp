@@ -142,22 +142,31 @@ void Hal::xiaozhi_board_init()
     hal_bridge::xiaozhi_board_init();
 }
 
+static void _xiaozhi_motion_task(void*)
+{
+    TickType_t next = xTaskGetTickCount();
+    while (true) {
+        // Servo state and UART are independently serialized by ScsServo.
+        // Never keep the display lock across hardware transactions.
+        GetStackChan().updateMotion();
+        vTaskDelayUntil(&next, pdMS_TO_TICKS(20));
+        if (xTaskGetTickCount() - next > pdMS_TO_TICKS(40)) next = xTaskGetTickCount();
+    }
+}
+
 static void _stackchan_update_task(void* param)
 {
     bool is_setup_done = false;
+    uint32_t last_status = 0;
 
     while (1) {
-        vTaskDelay(pdMS_TO_TICKS(20));
+        vTaskDelay(pdMS_TO_TICKS(33));
 
         tools::update_reminders();
 
-        if (!hal_bridge::is_xiaozhi_idle()) {
-            vTaskDelay(pdMS_TO_TICKS(80));
-        }
-
         LvglLockGuard lock;
 
-        GetStackChan().update();
+        GetStackChan().updatePresentation();
 
         if (!hal_bridge::is_xiaozhi_ready()) {
             continue;
@@ -171,8 +180,12 @@ static void _stackchan_update_task(void* param)
             is_setup_done = true;
         }
 
-        view::update_home_indicator();
-        view::update_status_bar();
+        const auto now = GetHAL().millis();
+        if (now - last_status >= 250) {
+            last_status = now;
+            view::update_home_indicator();
+            view::update_status_bar();
+        }
     }
 }
 
@@ -197,6 +210,7 @@ void Hal::startXiaozhi()
     });
 
     // Start stackchan update task
+    xTaskCreatePinnedToCore(_xiaozhi_motion_task, "sc_motion", 4096, NULL, 2, NULL, 1);
     xTaskCreatePinnedToCore(_stackchan_update_task, "stackchan", 4096, NULL, 3, NULL, 1);
 
     hal_bridge::start_xiaozhi_app();

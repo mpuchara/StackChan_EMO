@@ -10,6 +10,7 @@
 #include <esp_psram.h>
 #include <vector>
 #include <cstring>
+#include <atomic>
 #include <src/misc/cache/lv_cache.h>
 #include <settings.h>
 #include <lvgl.h>
@@ -471,8 +472,8 @@ void StackChanAvatarDisplay::SetTheme(Theme* theme)
 }
 
 #include <hal/board/hal_bridge.h>
-static bool _is_xiaozhi_ready = false;
-static bool _is_xiaozhi_idle  = false;
+static std::atomic<bool> _is_xiaozhi_ready{false};
+static std::atomic<bool> _is_xiaozhi_idle{false};
 bool hal_bridge::is_xiaozhi_ready()
 {
     return _is_xiaozhi_ready;
@@ -498,7 +499,6 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     DisplayLockGuard lock(this);
 
     bool is_idle      = false;
-    bool is_listening = false;
 
     if (strcmp(status, Lang::Strings::LISTENING) == 0) {
         if (speaking_modifier_id_ >= 0) {
@@ -536,7 +536,7 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
 
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
         if (speaking_modifier_id_ < 0) {
-            speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 180, false));
+            speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 60, true, true));
         }
 
         if (auto* custom_avatar = dynamic_cast<DefaultAvatar*>(&avatar)) {
@@ -552,12 +552,9 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     if (is_idle) {
         // Start idle motion
         ESP_LOGW(TAG, "Start idle motion");
-        if (idle_motion_modifier_id_ < 0) {
-            if (idle_motion_level_ > 0) {
-                CreateIdleMotionModifier();
-            }
+        if (idle_motion_modifier_id_ < 0 && idle_motion_level_ > 0) CreateIdleMotionModifier();
+        if (idle_expression_modifier_id_ < 0)
             idle_expression_modifier_id_ = stackchan.addModifier(std::make_unique<IdleExpressionModifier>());
-        }
 
         _is_xiaozhi_idle = true;
     } else {
@@ -566,6 +563,8 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         if (idle_motion_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_motion_modifier_id_);
             idle_motion_modifier_id_ = -1;
+        }
+        if (idle_expression_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_expression_modifier_id_);
             idle_expression_modifier_id_ = -1;
         }

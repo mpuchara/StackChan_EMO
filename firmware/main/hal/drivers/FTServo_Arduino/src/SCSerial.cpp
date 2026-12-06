@@ -9,6 +9,8 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include <algorithm>
+#include "esp_rom_sys.h"
 
 static const char *TAG = "FT_SCSerial";
 
@@ -77,81 +79,44 @@ void SCSerial::end()
 	}
 }
 
+// Drain complete available chunks rather than sleeping after every byte.
+// Keep the original overall/inter-byte timeout semantics and consume no extra bytes.
+static int read_uart_chunked(uart_port_t port, unsigned char* dest, int len,
+                             unsigned long timeout, bool inter_byte)
+{
+    if (port >= UART_NUM_MAX || len <= 0) return 0;
+    int total = 0;
+    int64_t start_ms = esp_timer_get_time() / 1000;
+    unsigned char scratch[32];
+    while (total < len) {
+        size_t available = 0;
+        uart_get_buffered_data_len(port, &available);
+        if (available) {
+            size_t count = std::min(available, static_cast<size_t>(len - total));
+            if (!dest) count = std::min(count, sizeof(scratch));
+            const int got = uart_read_bytes(port, dest ? dest + total : scratch, count, 0);
+            if (got > 0) {
+                total += got;
+                if (inter_byte) start_ms = esp_timer_get_time() / 1000;
+                continue;
+            }
+        }
+        if (esp_timer_get_time() / 1000 - start_ms >= static_cast<int64_t>(timeout)) break;
+        // Allow UART RX interrupt to deliver the next bytes without an entire
+        // scheduler tick per protocol field. This wait is bounded to 100 us.
+        esp_rom_delay_us(100);
+    }
+    return total;
+}
+
 int SCSerial::readSCS(unsigned char *nDat, int nLen, unsigned long TimeOut)
 {
-	if (uart_num >= UART_NUM_MAX) {
-		return 0;
-	}
-
-	int size = 0;
-	int64_t t_begin = esp_timer_get_time() / 1000;
-
-	while (1) {
-		size_t available = 0;
-		uart_get_buffered_data_len(uart_num, &available);
-
-		if (available > 0) {
-			unsigned char byte;
-			int len = uart_read_bytes(uart_num, &byte, 1, 0);
-			if (len > 0) {
-				if (nDat) {
-					nDat[size] = byte;
-				}
-				size++;
-			}
-		}
-
-		if (size >= nLen) {
-			break;
-		}
-
-		if ((esp_timer_get_time() / 1000) - t_begin > static_cast<int64_t>(TimeOut)) {
-			break;
-		}
-
-		vTaskDelay(pdMS_TO_TICKS(1));
-	}
-
-	return size;
+    return read_uart_chunked(uart_num, nDat, nLen, TimeOut, false);
 }
 
 int SCSerial::readSCS(unsigned char *nDat, int nLen)
 {
-	if (uart_num >= UART_NUM_MAX) {
-		return 0;
-	}
-
-	int size = 0;
-	int64_t t_begin = esp_timer_get_time() / 1000;
-
-	while (1) {
-		size_t available = 0;
-		uart_get_buffered_data_len(uart_num, &available);
-
-		if (available > 0) {
-			unsigned char byte;
-			int len = uart_read_bytes(uart_num, &byte, 1, 0);
-			if (len > 0) {
-				if (nDat) {
-					nDat[size] = byte;
-				}
-				size++;
-				t_begin = esp_timer_get_time() / 1000;
-			}
-		}
-
-		if (size >= nLen) {
-			break;
-		}
-
-		if ((esp_timer_get_time() / 1000) - t_begin > static_cast<int64_t>(IOTimeOut)) {
-			break;
-		}
-
-		vTaskDelay(pdMS_TO_TICKS(1));
-	}
-
-	return size;
+    return read_uart_chunked(uart_num, nDat, nLen, IOTimeOut, true);
 }
 
 int SCSerial::writeSCS(unsigned char *nDat, int nLen)
