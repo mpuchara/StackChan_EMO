@@ -69,9 +69,10 @@ jobs:
           set -euo pipefail
           c++ -std=c++17 -Wall -Wextra -Werror firmware/tests/pitch_safety_test.cpp -o /tmp/pitch_safety_test
           /tmp/pitch_safety_test
-          cmake -S firmware/tests -B /tmp/stackchan-host-tests
-          cmake --build /tmp/stackchan-host-tests
-          ctest --test-dir /tmp/stackchan-host-tests --output-on-failure
+          # Build the upstream host test directly with the native compiler.
+          # ESP-IDF container CMake is only on PATH after export.sh.
+          c++ -std=c++17 -I firmware/main firmware/tests/motion_math_test.cpp firmware/main/stackchan/motion/motion_math.cpp -o /tmp/motion_math_test
+          /tmp/motion_math_test
       - name: Build Community Suite
         shell: bash
         working-directory: firmware
