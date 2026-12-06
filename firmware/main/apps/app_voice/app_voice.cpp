@@ -471,7 +471,7 @@ void AppVoice::on_user_touch(const char* source)
     VoiceState cur = static_cast<VoiceState>(_state.load());
     mclog::tagInfo(TAG, "Touch ({}) in state {}", source, static_cast<int>(cur));
 
-    if (cur == VoiceState::Speaking) {
+    if (cur == VoiceState::Speaking || cur == VoiceState::Thinking) {
         _barge_in.store(true);
         return;
     }
@@ -515,10 +515,16 @@ void AppVoice::stop_tasks()
     _speaker_allowed = false;
     _net_running     = false;
     _spk_running     = false;
-    disconnect_live();
-    for (int i = 0; i < 120 && (!_net_exited.load() || !_spk_exited.load()); ++i) {
+    // The network task owns the WebSocket and may currently hold a camera frame.
+    // Never reset its socket or free its buffers concurrently with image encoding.
+    for (int i = 0; i < 500 && (!_net_exited.load() || !_spk_exited.load()); ++i) {
         vTaskDelay(std::max<TickType_t>(2, pdMS_TO_TICKS(20)));
     }
+    if (!_net_exited.load() || !_spk_exited.load()) {
+        ESP_LOGE(TAG, "VOICE task did not exit; rebooting before releasing live buffers");
+        GetHAL().reboot();
+    }
+    disconnect_live();
 }
 
 void AppVoice::net_task_entry(void* arg)
@@ -792,6 +798,7 @@ void AppVoice::handle_model_turn(const cJSON* model_turn)
 
 void AppVoice::handle_tool_call(const cJSON* tool_call)
 {
+    if (!_accepting_reply.load() || _closing.load() || _barge_in.load()) return;
     cJSON* fcs = cJSON_GetObjectItem(tool_call, "functionCalls");
     if (!fcs || !cJSON_IsArray(fcs)) return;
 
@@ -848,6 +855,17 @@ void AppVoice::handle_server_json(const char* data, size_t len)
     if (cJSON* tc = cJSON_GetObjectItem(root, "toolCall"); tc && cJSON_IsObject(tc)) {
         handle_tool_call(tc);
     }
+    if (cJSON* cancel = cJSON_GetObjectItem(root, "toolCallCancellation"); cancel && cJSON_IsObject(cancel)) {
+        if (cJSON* ids = cJSON_GetObjectItem(cancel, "ids"); ids && cJSON_IsArray(ids)) {
+            std::lock_guard<std::mutex> lk(_tool_mtx);
+            cJSON* id = nullptr;
+            cJSON_ArrayForEach(id, ids) {
+                if (!cJSON_IsString(id) || !id->valuestring) continue;
+                _pending_tools.erase(std::remove_if(_pending_tools.begin(), _pending_tools.end(),
+                    [&](const PendingTool& p) { return p.id == id->valuestring; }), _pending_tools.end());
+            }
+        }
+    }
 
     cJSON_Delete(root);
 }
@@ -859,6 +877,10 @@ bool AppVoice::attach_camera_snapshot(cJSON* item, cJSON* response, std::string&
         return false;
     }
     _camera_used_this_turn = true;
+    if (_model_name.find("gemini-3") == std::string::npos) {
+        result = "Analiza zdjec wymaga modelu Gemini 3.x Live.";
+        return false;
+    }
     if (_closing.load() || _barge_in.load() || !_accepting_reply.load()) {
         result = "Anulowano zdjecie.";
         return false;
@@ -874,6 +896,12 @@ bool AppVoice::attach_camera_snapshot(cJSON* item, cJSON* response, std::string&
         ~CameraIndicator() { flag.store(false); }
     } indicator{_camera_active};
     set_hint("Kamera: zdjecie...");
+    // Give the display/LED task a chance to show the capture indicator first.
+    vTaskDelay(pdMS_TO_TICKS(180));
+    if (_closing.load() || _barge_in.load()) {
+        result = "Anulowano zdjecie.";
+        return false;
+    }
     uint8_t* jpeg = nullptr;
     size_t jpeg_len = 0;
     constexpr size_t max_jpeg = 64 * 1024;
@@ -883,7 +911,7 @@ bool AppVoice::attach_camera_snapshot(cJSON* item, cJSON* response, std::string&
             result = "Kamera zajeta.";
             return false;
         }
-        if (!camera->StreamCaptures() || !camera->GetFrameData() || !camera->GetFrameSize()) {
+        if (!camera->CaptureSnapshot() || !camera->GetFrameData() || !camera->GetFrameSize()) {
             result = "Nie udalo sie pobrac obrazu z kamery.";
             return false;
         }
@@ -1144,6 +1172,10 @@ bool AppVoice::run_thinking_and_speaking()
     _barge_in.store(false);
     _reply_emotion.store(0);
     _camera_used_this_turn = false;
+    {
+        std::lock_guard<std::mutex> lk(_tool_mtx);
+        _pending_tools.clear();
+    }
     _tts_ring.clear();
     {
         std::lock_guard<std::mutex> lk(_ui_mtx);
@@ -1189,6 +1221,12 @@ bool AppVoice::run_thinking_and_speaking()
 
     _accepting_reply.store(false);
     _tool_reply_pending.store(false);
+    {
+        std::lock_guard<std::mutex> lk(_tool_mtx);
+        _pending_tools.clear();
+    }
+    // A canceled response must not deliver delayed tool calls to the next turn.
+    if (interrupted) disconnect_live();
     _tts_ring.clear();
     {
         std::lock_guard<std::mutex> lk(_ui_mtx);

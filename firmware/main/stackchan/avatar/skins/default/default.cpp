@@ -84,6 +84,11 @@ void stackchan::avatar::setAvatarStyle(AvatarStyle style)
 DefaultAvatar::~DefaultAvatar()
 {
     _avatar_img = nullptr;
+    // Destroy the C++ owners of child objects before their LVGL parent.
+    _key_elements.speechBubble.reset();
+    _key_elements.mouth.reset();
+    _key_elements.rightEye.reset();
+    _key_elements.leftEye.reset();
     _pannel.reset();
     for (int i = 0; i < 7; ++i) {
         if (_avatar_psram_bufs[i]) {

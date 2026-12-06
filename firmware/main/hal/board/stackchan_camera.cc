@@ -12,3 +12,8 @@ bool StackChanCamera::StreamCaptures()
 {
     return CaptureFrame(false, 0);
 }
+
+bool StackChanCamera::CaptureSnapshot()
+{
+    return CaptureFrame(false, 2);
+}
