@@ -1,10 +1,11 @@
-# StackChan EMO — Community Suite 1.5.0-emo.2
+# StackChan EMO — Community Suite 1.5.0-emo.3
 
 Unofficial customization for M5Stack StackChan / CoreS3 ESP32-S3. Based on [NicolasChicunque/StackChan store-v1.5.0](https://github.com/NicolasChicunque/StackChan/tree/store-v1.5.0) at commit `f8900a95b61c46976fc9f65a8158291d51355f13`, MIT.
 
 - Pitch servo (ID 2): maximum commanded angle +55° from calibrated forward position, including spring overshoot and stall handling. Yaw unchanged.
 - VOICE: Polish-only instruction, on-demand JPEG camera tool (Gemini 3.x multimodal function response), original vector full-screen avatar with model-selected emotion, blinking and audio-driven mouth. No SD card required for the face. Long-press the face to open settings; tap to interrupt/wake. Global status bar remains available for navigation. Custom SD avatars remain supported.
 - Camera is used once per user turn for an explicit visual request, with a visible indicator, no continuous stream or local photo file. The photo is sent to Google Gemini using the configured Live session; compatibility and actual hardware behavior require testing.
+- AI.AGENT / Xiaozhi: Opus receive queue increased from 20 to 120 nominal 60 ms frames; PCM queue from 2 to 6 frames, startup/recovery jitter prefill up to 180 ms, audio output priority 6 and Opus priority 5. Overflow and prefill counters available in serial logs. Hardware/network playback test still required.
 - Stock + Community Suite apps retained. Installing any other firmware from APP.CENTER or M5Burner may remove the limit.
 - Recheck forward-position calibration and test on real hardware. A software position cap cannot guarantee mechanical clearance or eliminate inertia.
 - Web flasher: https://mpuchara.github.io/StackChan_EMO/ (after successful Pages deployment). Use Chrome or Edge on desktop and a USB data cable. Back up settings first; a full image may overwrite settings.
