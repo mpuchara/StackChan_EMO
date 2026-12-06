@@ -6,7 +6,6 @@
  */
 
 #include "SCSCL.h"
-#include "../../../pitch_safety.h"
 
 SCSCL::SCSCL()
 {
@@ -21,24 +20,8 @@ SCSCL::SCSCL(u8 End, u8 Level):SCSerial(End, Level)
 {
 }
 
-void SCSCL::SetPitchSafetyLimit(int maxRaw)
-{
-    pitch_safety_limit_.store(emo::clampPitchBusTarget(maxRaw, maxRaw));
-}
-
-void SCSCL::GuardPosition(u8 ID, u16& Position, u16& Time, u16& Speed) const
-{
-    if (ID != emo::kPitchServoId) return;
-    Position = static_cast<u16>(emo::clampPitchBusTarget(Position, pitch_safety_limit_.load()));
-    // Zero time selects servo speed control; cap even a requested max-speed move.
-    Time = 0;
-    Speed = static_cast<u16>(emo::pitchSpeed(Speed));
-}
-
 int SCSCL::WritePos(u8 ID, u16 Position, u16 Time, u16 Speed)
 {
-    if (ID == 0xfe) return -1; // broadcast would bypass the per-axis limit
-    GuardPosition(ID, Position, Time, Speed);
 	u8 bBuf[6];
 	Host2SCS(bBuf+0, bBuf+1, Position);
 	Host2SCS(bBuf+2, bBuf+3, Time);
@@ -49,8 +32,6 @@ int SCSCL::WritePos(u8 ID, u16 Position, u16 Time, u16 Speed)
 
 int SCSCL::RegWritePos(u8 ID, u16 Position, u16 Time, u16 Speed)
 {
-    if (ID == 0xfe) return -1;
-    GuardPosition(ID, Position, Time, Speed);
 	u8 bBuf[6];
 	Host2SCS(bBuf+0, bBuf+1, Position);
 	Host2SCS(bBuf+2, bBuf+3, Time);
@@ -74,10 +55,7 @@ void SCSCL::SyncWritePos(u8 ID[], u8 IDN, u16 Position[], u16 Time[], u16 Speed[
 		}else{
 			V = 0;
 		}
-        if (ID[i] == 0xfe) return;
-        u16 guarded = Position[i];
-        GuardPosition(ID[i], guarded, T, V);
-        Host2SCS(offbuf+i*6+0, offbuf+i*6+1, guarded);
+        Host2SCS(offbuf+i*6+0, offbuf+i*6+1, Position[i]);
         Host2SCS(offbuf+i*6+2, offbuf+i*6+3, T);
         Host2SCS(offbuf+i*6+4, offbuf+i*6+5, V);
     }
@@ -204,7 +182,6 @@ int SCSCL::ReadCurrent(int ID)
 
 int SCSCL::PWMMode(u8 ID)
 {
-    if (ID == emo::kPitchServoId || ID == 0xfe) return -1;
 	u8 bBuf[4];
 	bBuf[0] = 0;
 	bBuf[1] = 0;
@@ -215,7 +192,6 @@ int SCSCL::PWMMode(u8 ID)
 
 int SCSCL::WritePWM(u8 ID, s16 pwmOut)
 {
-    if (ID == emo::kPitchServoId || ID == 0xfe) return -1;
 	if(pwmOut<0){
 		pwmOut = -pwmOut;
 		pwmOut |= (1<<10);
@@ -231,7 +207,6 @@ int SCSCL::SwitchMode(int ID, u8 mode)
 	if(ID < 0 || ID > 0xff){
 		return -1;
 	}
-	if(mode == 1 && (ID == emo::kPitchServoId || ID == 0xfe)) return -1;
 	if(mode > 1){
 		return -2;
 	}
@@ -264,5 +239,5 @@ int SCSCL::SwitchMode(int ID, u8 mode)
 
 int SCSCL::ReadToqueEnable(int ID)
 {
-	return readByte(ID, SCSCL_TORQUE_ENABLE);
+	return readWord(ID, SCSCL_TORQUE_ENABLE);
 }

@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 #include "hal.h"
-#include "pitch_safety.h"
 #include "drivers/FTServo_Arduino/src/SCSCL.h"
 #include <stackchan/stackchan.h>
 #include <smooth_ui_toolkit.hpp>
@@ -15,7 +14,6 @@ using namespace smooth_ui_toolkit;
 using namespace stackchan::motion;
 
 static SCSCL _scs_bus;
-static std::recursive_mutex _scs_bus_mutex;
 
 struct ServoConfig_t {
     int id             = -1;
@@ -38,10 +36,9 @@ public:
 
     void init() override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
-        get_zero_pos_from_nvs();
         reset_runtime_limits();
+        set_angle_limit(_config.angleLimit);
+        get_zero_pos_from_nvs();
         Servo::init();
     }
 
@@ -55,7 +52,7 @@ public:
             int nvs_zero_pos = settings.GetInt(_config.settingZeroPositionKey, -1);
 
             // Limit check
-            if (is_raw_pos_valid(nvs_zero_pos) && (!is_pitch() || emo::pitchZeroValid(nvs_zero_pos))) {
+            if (nvs_zero_pos >= _config.rawPosLimit.x && nvs_zero_pos <= _config.rawPosLimit.y) {
                 _zero_pos = nvs_zero_pos;
                 is_valid  = true;
                 mclog::tagInfo(_tag, "id: {} get zero pos: {} from settings", _config.id, _zero_pos);
@@ -76,23 +73,8 @@ public:
 
     void set_angle_impl(int angle) override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
-        // The animation spring can overshoot its clamped target. Enforce the
-        // live angle limit again at the actual hardware command boundary.
-        if (_config.id == emo::kPitchServoId) {
-            const auto limits = getAngleLimit();
-            angle = uitk::clamp(angle, limits.x, limits.y);
-        }
-        int mapped_angle = _zero_pos + emo::angleToRawDelta(angle);  // 一步对应 0.3125度, 0.3125 = 5/16
+        int mapped_angle = _zero_pos + angle * 16 / 5 / 10;  // 一步对应 0.3125度, 0.3125 = 5/16
         mapped_angle     = uitk::clamp(mapped_angle, _runtime_raw_pos_limit.x, _runtime_raw_pos_limit.y);
-
-        if (is_pitch()) {
-            mapped_angle = emo::clampPitchRawTarget(mapped_angle, _zero_pos, _config.rawPosLimit.y);
-            // After a stall or excessive measured pitch, refuse further upward
-            // commands until the requested trajectory points back to safety.
-            if (_pitch_fault && mapped_angle > recovery_raw()) return;
-        }
 
         // mclog::tagInfo(_tag, "id: {} mapped angle: {}", _id, mapped_angle);
 
@@ -101,14 +83,11 @@ public:
         }
 
         check_mode(Mode::Position);
-        const int ack = _scs_bus.WritePos(_config.id, mapped_angle, 20, 0);
-        if (is_pitch() && ack == 1 && mapped_angle <= recovery_raw()) _pitch_fault = false;
+        _scs_bus.WritePos(_config.id, mapped_angle, 20, 0);
     }
 
     int getCurrentAngle() override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
         int current_pos = _scs_bus.ReadPos(_config.id);
         if (!is_raw_pos_valid(current_pos)) {
             int fallback_angle = uitk::clamp(Servo::getCurrentAngle(), getAngleLimit().x, getAngleLimit().y);
@@ -118,16 +97,13 @@ public:
         }
 
         int angle = raw_pos_to_angle(current_pos);
-        // Report the measured pitch, including an overshoot, rather than hiding it.
-        if (!is_pitch()) angle = uitk::clamp(angle, getAngleLimit().x, getAngleLimit().y);
+        angle     = uitk::clamp(angle, getAngleLimit().x, getAngleLimit().y);
         // mclog::tagInfo(_tag, "id: {} current pos: {} angle: {}", _id, current_pos, angle);
         return angle;
     }
 
     bool is_moving_impl() override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
         int moving = _scs_bus.ReadMove(_config.id);
         // mclog::tagInfo(_tag, "id: {} moving: {}", _id, moving);
         return moving != 0;
@@ -135,21 +111,6 @@ public:
 
     void setTorqueEnabled(bool enabled) override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
-        if (is_pitch() && enabled) {
-            const int raw = _scs_bus.ReadPos(_config.id);
-            if (!is_raw_pos_valid(raw) || raw > emo::pitchRawUpperLimit(_zero_pos, _config.rawPosLimit.y) ||
-                _pitch_fault) {
-                _scs_bus.EnableTorque(_config.id, 0);
-                return;
-            }
-            // Never energize a stale goal left by an earlier mode/firmware.
-            if (_scs_bus.WritePos(_config.id, raw, 0, emo::kPitchMaxSpeedRaw) != 1) {
-                _scs_bus.EnableTorque(_config.id, 0);
-                return;
-            }
-        }
         Servo::setTorqueEnabled(enabled);
         _scs_bus.EnableTorque(_config.id, enabled ? 1 : 0);
         // mclog::tagInfo(_tag, "id: {} set torque: {}", _id, enabled);
@@ -157,46 +118,33 @@ public:
 
     bool getTorqueEnabled() override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
         int torque_enable = _scs_bus.ReadToqueEnable(_config.id);
         // mclog::tagInfo(_tag, "id: {} torque enable: {}", _id, torque_enable);
         return torque_enable > 0;
     }
 
-    void setCurrentAngleAsZero() override { (void)trySetCurrentAngleAsZero(); }
-
-    bool trySetCurrentAngleAsZero() override
+    void setCurrentAngleAsZero() override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
         int current_pos = _scs_bus.ReadPos(_config.id);
-        if (!is_raw_pos_valid(current_pos) || (is_pitch() && !emo::pitchZeroValid(current_pos))) {
+        if (!is_raw_pos_valid(current_pos)) {
             mclog::tagWarn(_tag, "id: {} ignore invalid zero calibration pos: {}, keep zero pos: {}", _config.id,
                            current_pos, _zero_pos);
-            return false;
+            return;
         }
 
-        if (is_pitch()) _scs_bus.EnableTorque(_config.id, 0);
         _zero_pos = current_pos;
         reset_runtime_limits();
-        stop_motion_at_angle(0);
 
         Settings settings(_config.settingNs, true);
         settings.SetInt(_config.settingZeroPositionKey, _zero_pos);
 
         mclog::tagInfo(_tag, "id: {} set zero pos: {} to settings", _config.id, _zero_pos);
-        return true;
     }
 
     void resetZeroCalibration() override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
-        if (is_pitch()) _scs_bus.EnableTorque(_config.id, 0);
         _zero_pos = _config.defaultZeroPos;
         reset_runtime_limits();
-        stop_motion_at_angle(0);
 
         Settings settings(_config.settingNs, true);
         settings.SetInt(_config.settingZeroPositionKey, _zero_pos);
@@ -206,11 +154,9 @@ public:
 
     void rotate(int velocity) override
     {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
         velocity = uitk::clamp(velocity, -1000, 1000);
 
-        if (is_pitch() || !_config.enablePwmMode) {
+        if (!_config.enablePwmMode) {
             return;
         }
 
@@ -220,40 +166,7 @@ public:
         _scs_bus.WritePWM(_config.id, mapped_velocity);
     }
 
-    void update() override
-    {
-        std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
-        Servo::update();
-        if (!is_pitch() || GetHAL().millis() - _last_guard_tick < 150) return;
-        _last_guard_tick = GetHAL().millis();
-        std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
-        const int torque = _scs_bus.ReadToqueEnable(_config.id);
-        if (torque <= 0) return; // manual calibration / released head
-        const int raw = _scs_bus.ReadPos(_config.id);
-        if (raw < 0 || raw > 1023) return;
-        const int hard = emo::pitchRawUpperLimit(_zero_pos, _config.rawPosLimit.y);
-        const int work = _scs_bus.GetPitchSafetyLimit();
-        if (raw > hard) {
-            _pitch_feedback_ok = false;
-            _pitch_fault = true;
-            stop_motion_at_angle(emo::kPitchRecoveryAngle);
-            _scs_bus.EnableTorque(_config.id, 0);
-            mclog::tagWarn(_tag, "PITCH SAFETY: measured raw {} > hard {}; torque released", raw, hard);
-        } else if (raw > work + 3) {
-            // Recover only downwards, with the same stall protection as any move.
-            set_angle_impl(emo::kPitchRecoveryAngle);
-        }
-    }
-
 private:
-    bool is_pitch() const { return _config.id == emo::kPitchServoId; }
-    int recovery_raw() const {
-        return emo::clampPitchRawTarget(_zero_pos + emo::angleToRawDelta(emo::kPitchRecoveryAngle),
-                                        _zero_pos, _config.rawPosLimit.y);
-    }
-    bool _pitch_fault = false;
-    bool _pitch_feedback_ok = false;
-    uint32_t _last_guard_tick = 0;
     enum class Mode { Position = 0, PWM = 1 };
 
     ServoConfig_t _config;
@@ -296,15 +209,7 @@ private:
     void reset_runtime_limits()
     {
         _runtime_raw_pos_limit = _config.rawPosLimit;
-        auto limits = _config.angleLimit;
-        if (is_pitch()) {
-            _runtime_raw_pos_limit.y = emo::pitchRawCommandLimit(_zero_pos, _config.rawPosLimit.y);
-            limits.y = std::min(limits.y, emo::pitchCommandAngleLimit(_zero_pos, _config.rawPosLimit.y));
-            _scs_bus.SetPitchSafetyLimit(_runtime_raw_pos_limit.y);
-            _pitch_fault = false;
-            _pitch_feedback_ok = false;
-        }
-        set_angle_limit(limits);
+        set_angle_limit(_config.angleLimit);
         reset_stall_detection();
     }
 
@@ -323,35 +228,23 @@ private:
 
         const uint32_t now = GetHAL().millis();
         if (now - _last_stall_check_tick < kStallFeedbackIntervalMs) {
-            return is_pitch() && !_pitch_feedback_ok;
+            return false;
         }
         _last_stall_check_tick = now;
 
         if (_scs_bus.FeedBack(_config.id) < 0) {
-            _pitch_feedback_ok = false;
             reset_stall_detection();
-            return is_pitch(); // no fresh feedback: skip this pitch write
+            return false;
         }
 
         const int current_raw_pos = _scs_bus.ReadPos(-1);
         const int current_abs     = abs_int(_scs_bus.ReadCurrent(-1));
         const int load_abs        = abs_int(_scs_bus.ReadLoad(-1));
 
-        if (is_pitch() && current_raw_pos >= 0 && current_raw_pos <= 1023 &&
-            current_raw_pos > emo::pitchRawUpperLimit(_zero_pos, _config.rawPosLimit.y)) {
-            _pitch_fault = true;
-            stop_motion_at_angle(emo::kPitchRecoveryAngle);
-            _scs_bus.EnableTorque(_config.id, 0);
-            _pitch_feedback_ok = false;
-            reset_stall_detection();
-            return true;
-        }
         if (!is_raw_pos_valid(current_raw_pos)) {
-            _pitch_feedback_ok = false;
             reset_stall_detection();
-            return is_pitch();
+            return false;
         }
-        _pitch_feedback_ok = true;
 
         const int target_delta = target_raw_pos - current_raw_pos;
         if (abs_int(target_delta) < kStallMinTargetDeltaRaw) {
@@ -393,18 +286,6 @@ private:
 
     void handle_stall(int raw_pos, int direction, int current_abs, int load_abs)
     {
-        // Do not hold an unsafe position if the head was manually moved above
-        // the limit or calibration changed. Stop the spring and release torque.
-        if (_config.id == emo::kPitchServoId &&
-            raw_pos > emo::pitchRawCommandLimit(_zero_pos, _config.rawPosLimit.y)) {
-            _pitch_fault = true;
-            stop_motion_at_angle(emo::kPitchRecoveryAngle);
-            reset_stall_detection();
-            setTorqueEnabled(false);
-            mclog::tagWarn(_tag, "pitch stall outside safe range; torque released");
-            return;
-        }
-
         int angle = raw_pos_to_angle(raw_pos);
         angle     = uitk::clamp(angle, _config.angleLimit.x, _config.angleLimit.y);
 
@@ -425,7 +306,6 @@ private:
             }
         }
         set_angle_limit(angle_limit);
-        if (is_pitch()) _scs_bus.SetPitchSafetyLimit(_runtime_raw_pos_limit.y);
         stop_motion_at_angle(angle);
         reset_stall_detection();
 
@@ -464,9 +344,9 @@ void Hal::servo_init()
     yaw_servo_config.enablePwmMode          = true;
 
     ServoConfig_t pitch_servo_config;
-    pitch_servo_config.id                     = emo::kPitchServoId;
-    pitch_servo_config.defaultZeroPos         = emo::kPitchFactoryZero;
-    pitch_servo_config.angleLimit             = Vector2i(30, emo::kPitchCommandAngle);
+    pitch_servo_config.id                     = 2;
+    pitch_servo_config.defaultZeroPos         = 620;
+    pitch_servo_config.angleLimit             = Vector2i(30, 870);
     pitch_servo_config.rawPosLimit            = Vector2i(0, 1000);
     pitch_servo_config.settingNs              = "servo";
     pitch_servo_config.settingZeroPositionKey = "zero_pos_2";

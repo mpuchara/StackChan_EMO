@@ -7,7 +7,6 @@
 #include <smooth_ui_toolkit.hpp>
 #include <uitk/short_namespace.hpp>
 #include <cstdint>
-#include <mutex>
 
 namespace stackchan::motion {
 
@@ -78,7 +77,6 @@ public:
      */
     virtual uitk::Vector2i getAngleLimit() const
     {
-        std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
         return _angle_limit;
     }
 
@@ -110,7 +108,6 @@ public:
      */
     void setAutoTorqueReleaseEnabled(bool enabled)
     {
-        std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
         _auto_torque_release_enabled = enabled;
     }
 
@@ -128,7 +125,6 @@ public:
      */
     void setAutoAngleSyncEnabled(bool enabled)
     {
-        std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
         _auto_angle_sync_enabled = enabled;
     }
 
@@ -138,14 +134,6 @@ public:
      */
     virtual void setCurrentAngleAsZero()
     {
-    }
-
-    // Allows setup to report a rejected safety calibration without changing
-    // the existing calibration interface for other Servo implementations.
-    virtual bool trySetCurrentAngleAsZero()
-    {
-        setCurrentAngleAsZero();
-        return true;
     }
 
     /**
@@ -163,7 +151,6 @@ protected:
 
     void set_angle_limit(uitk::Vector2i angleLimit)
     {
-        std::lock_guard<std::recursive_mutex> lock(_motion_mutex);
         _angle_limit = angleLimit;
     }
 
@@ -179,7 +166,6 @@ protected:
     }
 
 protected:
-    mutable std::recursive_mutex _motion_mutex;
     uitk::Vector2i _angle_limit;
     uitk::AnimateValue _angle_anim;
 

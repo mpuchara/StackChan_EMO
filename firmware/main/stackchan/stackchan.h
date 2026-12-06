@@ -129,13 +129,6 @@ public:
      */
     void update()
     {
-        updatePresentation();
-        updateMotion();
-    }
-
-    // Native AI agent runs motor I/O outside the LVGL lock on its own task.
-    void updatePresentation()
-    {
         _modifier_pool.forEach([this](Modifier* modifier, int id) { modifier->_update(*this); });
         _modifier_pool.cleanup();
 
@@ -143,13 +136,12 @@ public:
             _avatar->update();
         }
 
+        if (_motion) {
+            _motion->update();
+        }
+
         _left_neon_light.update();
         _right_neon_light.update();
-    }
-
-    void updateMotion()
-    {
-        if (_motion) _motion->update();
     }
 
     /**
