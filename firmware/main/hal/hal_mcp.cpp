@@ -47,7 +47,7 @@ void Hal::xiaozhi_mcp_init()
                        "3. Max ranges: Yaw(-128 to 128, -128 as your left), Pitch(0 to 90, 90 as your up). "
                        "Speed(100-1000, 150 is natural).",
                        PropertyList({Property("yaw", kPropertyTypeInteger, -9999, -9999, 128),
-                                     Property("pitch", kPropertyTypeInteger, -9999, -9999, 90),
+                                     Property("pitch", kPropertyTypeInteger, -9999, -9999, 55),
                                      Property("speed", kPropertyTypeInteger, 150, 100, 1000)}),
                        [this](const PropertyList& properties) -> ReturnValue {
                            int speed = properties["speed"].value<int>();

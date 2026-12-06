@@ -47,6 +47,7 @@
 #define SCSCL_PRESENT_CURRENT_H 70
 
 #include "SCSerial.h"
+#include <atomic>
 
 class SCSCL : public SCSerial
 {
@@ -72,7 +73,11 @@ public:
 	int ReadMove(int ID);//读移动状态
 	int ReadCurrent(int ID);//读电流
 	int ReadToqueEnable(int ID);//读扭矩使能状态
+	void SetPitchSafetyLimit(int maxRaw);
+	int GetPitchSafetyLimit() const { return pitch_safety_limit_.load(); }
 private:
+	std::atomic<int> pitch_safety_limit_{764}; // fail-safe before calibration
+	void GuardPosition(u8 ID, u16& Position, u16& Time, u16& Speed) const;
 	u8 Mem[SCSCL_PRESENT_CURRENT_H-SCSCL_PRESENT_POSITION_L+1];
 	int min_angle[256] = {0};
 	int max_angle[256] = {0};

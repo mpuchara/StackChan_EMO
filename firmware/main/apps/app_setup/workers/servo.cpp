@@ -315,7 +315,7 @@ private:
         GoHome2,
         Right90,
         GoHome3,
-        Up55,
+        Up45,
         GoHome4,
     };
 
@@ -338,9 +338,9 @@ private:
                 _info->setText("Moving right...");
                 motion.moveWithSpeed(-900, 0, _move_speed);
                 break;
-            case Step::Up55:
-                _info->setText("Moving up (max 55 deg)...");
-                motion.moveWithSpeed(0, 550, _move_speed);
+            case Step::Up45:
+                _info->setText("Moving up (45 deg safe)...");
+                motion.moveWithSpeed(0, 450, _move_speed);
                 break;
         }
     }
@@ -351,7 +351,7 @@ private:
     static constexpr uint32_t _step_delay_ms = 1800;
     static constexpr int _move_speed         = 500;
     const std::array<Step, 7> _steps         = {
-        Step::GoHome1, Step::Left90, Step::GoHome2, Step::Right90, Step::GoHome3, Step::Up55, Step::GoHome4,
+        Step::GoHome1, Step::Left90, Step::GoHome2, Step::Right90, Step::GoHome3, Step::Up45, Step::GoHome4,
     };
     size_t _current_step      = 0;
     uint32_t _step_start_tick = 0;
