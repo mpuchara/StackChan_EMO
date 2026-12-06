@@ -69,6 +69,9 @@ jobs:
           set -euo pipefail
           c++ -std=c++17 -Wall -Wextra -Werror firmware/tests/pitch_safety_test.cpp -o /tmp/pitch_safety_test
           /tmp/pitch_safety_test
+          # Verify the actual SCSCL wire packets using a fake UART, without hardware.
+          c++ -std=gnu++17 -I firmware/tests/servo_bus_stubs firmware/tests/servo_bus_test.cpp firmware/main/hal/drivers/FTServo_Arduino/src/SCS.cpp firmware/main/hal/drivers/FTServo_Arduino/src/SCSCL.cpp -o /tmp/servo_bus_test
+          /tmp/servo_bus_test
           # Build the upstream host test directly with the native compiler.
           # ESP-IDF container CMake is only on PATH after export.sh.
           c++ -std=c++17 -I firmware/main firmware/tests/motion_math_test.cpp firmware/main/stackchan/motion/motion_math.cpp -o /tmp/motion_math_test

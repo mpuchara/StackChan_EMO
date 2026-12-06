@@ -140,6 +140,14 @@ public:
     {
     }
 
+    // Allows setup to report a rejected safety calibration without changing
+    // the existing calibration interface for other Servo implementations.
+    virtual bool trySetCurrentAngleAsZero()
+    {
+        setCurrentAngleAsZero();
+        return true;
+    }
+
     /**
      * @brief
      *

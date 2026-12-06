@@ -101,8 +101,8 @@ public:
         }
 
         check_mode(Mode::Position);
-        _scs_bus.WritePos(_config.id, mapped_angle, 20, 0);
-        if (is_pitch() && mapped_angle <= recovery_raw()) _pitch_fault = false;
+        const int ack = _scs_bus.WritePos(_config.id, mapped_angle, 20, 0);
+        if (is_pitch() && ack == 1 && mapped_angle <= recovery_raw()) _pitch_fault = false;
     }
 
     int getCurrentAngle() override
@@ -164,7 +164,9 @@ public:
         return torque_enable > 0;
     }
 
-    void setCurrentAngleAsZero() override
+    void setCurrentAngleAsZero() override { (void)trySetCurrentAngleAsZero(); }
+
+    bool trySetCurrentAngleAsZero() override
     {
         std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
         std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
@@ -172,9 +174,10 @@ public:
         if (!is_raw_pos_valid(current_pos) || (is_pitch() && !emo::pitchZeroValid(current_pos))) {
             mclog::tagWarn(_tag, "id: {} ignore invalid zero calibration pos: {}, keep zero pos: {}", _config.id,
                            current_pos, _zero_pos);
-            return;
+            return false;
         }
 
+        if (is_pitch()) _scs_bus.EnableTorque(_config.id, 0);
         _zero_pos = current_pos;
         reset_runtime_limits();
         stop_motion_at_angle(0);
@@ -183,12 +186,14 @@ public:
         settings.SetInt(_config.settingZeroPositionKey, _zero_pos);
 
         mclog::tagInfo(_tag, "id: {} set zero pos: {} to settings", _config.id, _zero_pos);
+        return true;
     }
 
     void resetZeroCalibration() override
     {
         std::lock_guard<std::recursive_mutex> motion_lock(_motion_mutex);
         std::lock_guard<std::recursive_mutex> bus_lock(_scs_bus_mutex);
+        if (is_pitch()) _scs_bus.EnableTorque(_config.id, 0);
         _zero_pos = _config.defaultZeroPos;
         reset_runtime_limits();
         stop_motion_at_angle(0);
@@ -225,10 +230,11 @@ public:
         const int torque = _scs_bus.ReadToqueEnable(_config.id);
         if (torque <= 0) return; // manual calibration / released head
         const int raw = _scs_bus.ReadPos(_config.id);
-        if (!is_raw_pos_valid(raw)) return;
+        if (raw < 0 || raw > 1023) return;
         const int hard = emo::pitchRawUpperLimit(_zero_pos, _config.rawPosLimit.y);
         const int work = _scs_bus.GetPitchSafetyLimit();
         if (raw > hard) {
+            _pitch_feedback_ok = false;
             _pitch_fault = true;
             stop_motion_at_angle(emo::kPitchRecoveryAngle);
             _scs_bus.EnableTorque(_config.id, 0);
@@ -246,6 +252,7 @@ private:
                                         _zero_pos, _config.rawPosLimit.y);
     }
     bool _pitch_fault = false;
+    bool _pitch_feedback_ok = false;
     uint32_t _last_guard_tick = 0;
     enum class Mode { Position = 0, PWM = 1 };
 
@@ -295,6 +302,7 @@ private:
             limits.y = std::min(limits.y, emo::pitchCommandAngleLimit(_zero_pos, _config.rawPosLimit.y));
             _scs_bus.SetPitchSafetyLimit(_runtime_raw_pos_limit.y);
             _pitch_fault = false;
+            _pitch_feedback_ok = false;
         }
         set_angle_limit(limits);
         reset_stall_detection();
@@ -315,11 +323,12 @@ private:
 
         const uint32_t now = GetHAL().millis();
         if (now - _last_stall_check_tick < kStallFeedbackIntervalMs) {
-            return false;
+            return is_pitch() && !_pitch_feedback_ok;
         }
         _last_stall_check_tick = now;
 
         if (_scs_bus.FeedBack(_config.id) < 0) {
+            _pitch_feedback_ok = false;
             reset_stall_detection();
             return is_pitch(); // no fresh feedback: skip this pitch write
         }
@@ -328,17 +337,21 @@ private:
         const int current_abs     = abs_int(_scs_bus.ReadCurrent(-1));
         const int load_abs        = abs_int(_scs_bus.ReadLoad(-1));
 
-        if (!is_raw_pos_valid(current_raw_pos)) {
-            reset_stall_detection();
-            return is_pitch();
-        }
-        if (is_pitch() && current_raw_pos > emo::pitchRawUpperLimit(_zero_pos, _config.rawPosLimit.y)) {
+        if (is_pitch() && current_raw_pos >= 0 && current_raw_pos <= 1023 &&
+            current_raw_pos > emo::pitchRawUpperLimit(_zero_pos, _config.rawPosLimit.y)) {
             _pitch_fault = true;
             stop_motion_at_angle(emo::kPitchRecoveryAngle);
             _scs_bus.EnableTorque(_config.id, 0);
+            _pitch_feedback_ok = false;
             reset_stall_detection();
             return true;
         }
+        if (!is_raw_pos_valid(current_raw_pos)) {
+            _pitch_feedback_ok = false;
+            reset_stall_detection();
+            return is_pitch();
+        }
+        _pitch_feedback_ok = true;
 
         const int target_delta = target_raw_pos - current_raw_pos;
         if (abs_int(target_delta) < kStallMinTargetDeltaRaw) {

@@ -128,10 +128,12 @@ public:
             mclog::tagInfo(_tag, "set current angle as zero");
 
             auto& motion = GetStackChan().motion();
-            motion.yawServo().setCurrentAngleAsZero();
-            motion.pitchServo().setCurrentAngleAsZero();
-
-            view::pop_a_toast("Home position set", view::ToastType::Success);
+            if (motion.pitchServo().trySetCurrentAngleAsZero()) {
+                motion.yawServo().setCurrentAngleAsZero();
+                view::pop_a_toast("Home position set", view::ToastType::Success);
+            } else {
+                view::pop_a_toast("Pitch zero rejected: look straight ahead", view::ToastType::Warning);
+            }
         }
 
         if (_go_home_flag) {
