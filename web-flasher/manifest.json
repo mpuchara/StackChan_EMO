@@ -1,6 +1,6 @@
 {
   "name": "StackChan EMO",
-  "version": "1.5.0-emo.4",
+  "version": "1.5.0-emo.5",
   "builds": [
     {
       "chipFamily": "ESP32-S3",
