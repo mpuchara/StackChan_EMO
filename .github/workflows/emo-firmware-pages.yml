@@ -133,7 +133,7 @@ jobs:
           set -euo pipefail
           cp web-flasher/index.html web-flasher/manifest.json site/
           (cd site && sha256sum -c SHA256SUMS.txt)
-          if gh release view classic-current --repo "$REPO" >/dev/null 2>&1; then
+          if gh release view classic-current --repo "$REPO" --json assets --jq '.assets[].name' 2>/dev/null | grep -Fxq stackchan-classic-site.zip; then
             gh release download classic-current --repo "$REPO" --pattern stackchan-classic-site.zip --dir /tmp
             mkdir -p site/classic
             unzip -q /tmp/stackchan-classic-site.zip -d site/classic
