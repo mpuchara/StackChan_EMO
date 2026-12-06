@@ -101,21 +101,48 @@ jobs:
             site/stackchan-emo-merged.bin
             site/SHA256SUMS.txt
           if-no-files-found: error
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: site
 
   deploy:
-    needs: build
+    needs: [import, build]
     runs-on: ubuntu-latest
+    concurrency:
+      group: stackchan-shared-pages
+      cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.import.outputs.source_sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: stackchan-emo-*
+          merge-multiple: true
+          path: site
+      - name: Preserve Classic flasher alongside EMO
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp web-flasher/index.html web-flasher/manifest.json site/
+          (cd site && sha256sum -c SHA256SUMS.txt)
+          if gh release view classic-current --repo "$REPO" >/dev/null 2>&1; then
+            gh release download classic-current --repo "$REPO" --pattern stackchan-classic-site.zip --dir /tmp
+            mkdir -p site/classic
+            unzip -q /tmp/stackchan-classic-site.zip -d site/classic
+            (cd site/classic && sha256sum -c SHA256SUMS.txt)
+          fi
       - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
       - name: Publish web flasher
         id: deployment
         uses: actions/deploy-pages@v4
