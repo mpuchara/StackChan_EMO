@@ -93,7 +93,7 @@ jobs:
       - name: Upload firmware for manual installation
         uses: actions/upload-artifact@v4
         with:
-          name: stackchan-emo-1.5.0-emo.1
+          name: stackchan-emo-1.5.0-emo.2
           path: |
             site/stackchan-emo-merged.bin
             site/SHA256SUMS.txt

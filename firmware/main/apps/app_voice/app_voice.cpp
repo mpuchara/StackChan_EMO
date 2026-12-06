@@ -19,6 +19,9 @@
 #include <freertos/FreeRTOS.h>
 #include <freertos/task.h>
 #include <hal/board/config.h>
+#include <hal/board/hal_bridge.h>
+#include <jpg/image_to_jpeg.h>
+#include <cstdlib>
 #include <hal/hal.h>
 #include <mbedtls/base64.h>
 #include <mooncake_log.h>
@@ -211,6 +214,11 @@ void AppVoice::onOpen()
     _last_rgb_r = _last_rgb_g = _last_rgb_b = -1;
     _capture_rms                            = 0;
     _tts_rms                                = 0;
+    _reply_emotion = 0;
+    _camera_active = false;
+    _camera_used_this_turn = false;
+    _last_face_expression = -1;
+    _classic_full = false;
 
     // 1. Pre-initialize AudioCodec DMA while free internal SRAM is maximum
     (void)Board::GetInstance().GetAudioCodec();
@@ -650,6 +658,17 @@ bool AppVoice::send_setup_message()
         if (!skills_ctx.empty()) skills_ctx += "; ";
         skills_ctx += sk->promptSummary();
     }
+    cJSON* props = nullptr;
+    voice_skill_detail::begin_tool(fns, "camera_snapshot", "Take one fresh photo with the robot camera for an explicit visual request. Only use when the user asks to look, see, read or identify something visible. Never monitor continuously.", props);
+    if (_model_name.find("gemini-3.8") != std::string::npos) {
+        cJSON_AddStringToObject(cJSON_GetArrayItem(fns, cJSON_GetArraySize(fns) - 1), "behavior", "BLOCKING");
+    }
+    auto* p_emo = voice_skill_detail::begin_tool(fns, "set_emotion", "Silently select the facial expression matching the upcoming spoken response: neutral, happy, sad, angry, thinking, surprised, sleepy. Do not speak about the tool.", props);
+    voice_skill_detail::add_prop(props, "emotion", "STRING", "One of the seven facial expressions.");
+    voice_skill_detail::add_required(p_emo, "emotion");
+    if (_model_name.find("gemini-3.8") != std::string::npos) {
+        cJSON_AddStringToObject(cJSON_GetArrayItem(fns, cJSON_GetArraySize(fns) - 1), "behavior", "BLOCKING");
+    }
     cJSON_AddItemToArray(tools, fn_wrap);
 
     cJSON* sys_inst = cJSON_AddObjectToObject(setup, "systemInstruction");
@@ -657,7 +676,12 @@ bool AppVoice::send_setup_message()
     cJSON* part0    = cJSON_CreateObject();
     std::string sys =
         "You are StackChan, a warm, witty, helpful desktop robot assistant powered by Gemini. "
-        "Always reply in the user's spoken language. "
+        "Always speak and respond in Polish (pl-PL), even if the user speaks another language. Never switch languages. "
+        "For an explicit visual request (what do you see, look at this, read this, identify this object or color), "
+        "call camera_snapshot once, wait for the real image, then answer in Polish. Never pretend to see if the "
+        "camera fails; explain the error and do not retry in the same turn. Never capture without an explicit user "
+        "visual request. Before a response when an emotional expression is appropriate, call set_emotion once, "
+        "silently, then speak normally. Do not announce the expression. "
         "For general questions, advice, explanations, jokes, or casual chat, converse naturally and helpfully "
         "in 2 to 4 concise spoken sentences (like a smart companion). "
         "When the user asks to control music, radio, stations, random/shuffle/repeat, playback, volume, external "
@@ -828,6 +852,95 @@ void AppVoice::handle_server_json(const char* data, size_t len)
     cJSON_Delete(root);
 }
 
+bool AppVoice::attach_camera_snapshot(cJSON* item, cJSON* response, std::string& result)
+{
+    if (_camera_used_this_turn) {
+        result = "W tej turze wykonano juz probe zdjecia. Nie ponawiaj.";
+        return false;
+    }
+    _camera_used_this_turn = true;
+    if (_closing.load() || _barge_in.load() || !_accepting_reply.load()) {
+        result = "Anulowano zdjecie.";
+        return false;
+    }
+    auto* camera = hal_bridge::board_get_camera();
+    if (!camera) {
+        result = "Kamera niedostepna.";
+        return false;
+    }
+    _camera_active.store(true);
+    struct CameraIndicator {
+        std::atomic<bool>& flag;
+        ~CameraIndicator() { flag.store(false); }
+    } indicator{_camera_active};
+    set_hint("Kamera: zdjecie...");
+    uint8_t* jpeg = nullptr;
+    size_t jpeg_len = 0;
+    constexpr size_t max_jpeg = 64 * 1024;
+    {
+        auto frame_lock = camera->TryLockFrame();
+        if (!frame_lock.owns_lock()) {
+            result = "Kamera zajeta.";
+            return false;
+        }
+        if (!camera->StreamCaptures() || !camera->GetFrameData() || !camera->GetFrameSize()) {
+            result = "Nie udalo sie pobrac obrazu z kamery.";
+            return false;
+        }
+        for (const int quality : {30, 20, 10, 5}) {
+            if (_closing.load() || _barge_in.load()) break;
+            bool ok = image_to_jpeg(const_cast<uint8_t*>(camera->GetFrameData()), camera->GetFrameSize(),
+                camera->GetFrameWidth(), camera->GetFrameHeight(),
+                static_cast<v4l2_pix_fmt_t>(camera->GetFrameFormat()), quality, &jpeg, &jpeg_len);
+            if (ok && jpeg && jpeg_len > 0 && jpeg_len <= max_jpeg) break;
+            std::free(jpeg);
+            jpeg = nullptr;
+            jpeg_len = 0;
+        }
+    }
+    std::unique_ptr<uint8_t, decltype(&std::free)> jpeg_owner(jpeg, &std::free);
+    if (!jpeg || !jpeg_len || _closing.load() || _barge_in.load()) {
+        result = "Nie udalo sie zakodowac zdjecia lub anulowano.";
+        return false;
+    }
+    const size_t cap = 4 * ((jpeg_len + 2) / 3) + 1;
+    auto* buf = static_cast<unsigned char*>(heap_caps_malloc(cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT));
+    std::unique_ptr<unsigned char, decltype(&std::free)> b64(buf, &std::free);
+    size_t out_len = 0;
+    if (!buf || mbedtls_base64_encode(buf, cap, &out_len, jpeg, jpeg_len) != 0 || out_len >= cap) {
+        result = "Brak pamieci na zdjecie.";
+        return false;
+    }
+    buf[out_len] = 0;
+    jpeg_owner.reset();
+    // Gemini 3.x multimodal function response; refer to the image by displayName.
+    cJSON* parts = cJSON_CreateArray();
+    cJSON* part = cJSON_CreateObject();
+    cJSON* blob = part ? cJSON_AddObjectToObject(part, "inlineData") : nullptr;
+    bool ok = parts && part && blob &&
+        cJSON_AddStringToObject(blob, "mimeType", "image/jpeg") &&
+        cJSON_AddStringToObject(blob, "displayName", "camera.jpg") &&
+        cJSON_AddStringToObject(blob, "data", reinterpret_cast<const char*>(buf));
+    if (!ok) {
+        cJSON_Delete(parts);
+        cJSON_Delete(part);
+        result = "Nie udalo sie przygotowac danych zdjecia.";
+        return false;
+    }
+    cJSON_AddItemToArray(parts, part);
+    cJSON* ref = cJSON_AddObjectToObject(response, "image");
+    if (!ref || !cJSON_AddStringToObject(ref, "$ref", "camera.jpg")) {
+        cJSON_Delete(parts);
+        cJSON_DeleteItemFromObject(response, "image");
+        result = "Brak pamieci na odpowiedz kamery.";
+        return false;
+    }
+    cJSON_AddItemToObject(item, "parts", parts);
+    mclog::tagInfo(TAG, "Camera snapshot encoded: {} bytes", jpeg_len);
+    result = "Otrzymano aktualne zdjecie. Przeanalizuj obraz camera.jpg i odpowiedz po polsku.";
+    return true;
+}
+
 bool AppVoice::execute_pending_tools()
 {
     std::vector<PendingTool> batch;
@@ -846,7 +959,16 @@ bool AppVoice::execute_pending_tools()
         std::string result = "Unsupported command";
         int handled_idx    = -1;
         bool was_exclusive = false;
-        for (size_t i = 0; i < _skills.size(); ++i) {
+        const bool camera_tool = tc.name == "camera_snapshot";
+        const bool emotion_tool = tc.name == "set_emotion";
+        if (emotion_tool) {
+            const auto e = voice_skill_detail::arg_str(parsed_args, "emotion");
+            int val = e == "happy" ? 1 : e == "angry" ? 2 : e == "sad" ? 3 :
+                      e == "thinking" ? 4 : e == "sleepy" ? 5 : e == "surprised" ? 6 : 0;
+            _reply_emotion.store(val);
+            result = "OK";
+        }
+        for (size_t i = 0; !camera_tool && !emotion_tool && i < _skills.size(); ++i) {
             const bool prev_excl = _skills[i]->getStatus().needs_exclusive_speaker;
             if (_skills[i]->handleTool(tc.name, parsed_args, result)) {
                 handled_idx   = static_cast<int>(i);
@@ -863,11 +985,18 @@ bool AppVoice::execute_pending_tools()
             }
         }
 
-        mclog::tagInfo(TAG, "Tool {} -> {}", tc.name, result);
         cJSON* item = cJSON_CreateObject();
         if (!tc.id.empty()) cJSON_AddStringToObject(item, "id", tc.id.c_str());
         cJSON_AddStringToObject(item, "name", tc.name.c_str());
         cJSON* resp = cJSON_AddObjectToObject(item, "response");
+        if (camera_tool) {
+            const bool ok = attach_camera_snapshot(item, resp, result);
+            cJSON_AddStringToObject(resp, "status", ok ? "ok" : "error");
+            cJSON_AddBoolToObject(resp, "retryable", false);
+        } else if (emotion_tool) {
+            cJSON_AddStringToObject(resp, "status", "ok");
+        }
+        mclog::tagInfo(TAG, "Tool {} -> {}", tc.name, result);
         cJSON_AddStringToObject(resp, "result", result.c_str());
         cJSON_AddItemToArray(fres, item);
     }
@@ -878,7 +1007,12 @@ bool AppVoice::execute_pending_tools()
 
     _server_turn_done   = false;
     _tool_reply_pending = true;
-    _ws->Send(std::string(printed));
+    if (!_closing.load() && !_barge_in.load() && _ws && _ws->IsConnected()) {
+        if (!_ws->Send(std::string(printed))) {
+            _tool_reply_pending = false;
+            set_hint("Nie udalo sie wyslac odpowiedzi narzedzia");
+        }
+    }
     cJSON_free(printed);
     return true;
 }
@@ -1008,6 +1142,8 @@ AppVoice::ListenResult AppVoice::run_listening_phase(bool app_was_paused)
 bool AppVoice::run_thinking_and_speaking()
 {
     _barge_in.store(false);
+    _reply_emotion.store(0);
+    _camera_used_this_turn = false;
     _tts_ring.clear();
     {
         std::lock_guard<std::mutex> lk(_ui_mtx);
@@ -1044,8 +1180,9 @@ bool AppVoice::run_thinking_and_speaking()
         const bool tts_empty   = (_tts_ring.available() == 0);
 
         if (_server_turn_done.load() && !_tool_reply_pending.load() && tts_empty) break;
-        if (last_rx != 0 && tts_empty && (now - last_rx) > 1500U) break;
-        if (last_rx == 0 && (now - wait_t0) > (saw_any_tool ? 6500U : 11000U)) break;
+        if (!_tool_reply_pending.load() && last_rx != 0 && tts_empty && (now - last_rx) > 1500U) break;
+        if ((last_rx == 0 || _tool_reply_pending.load()) &&
+            (now - wait_t0) > (_camera_used_this_turn ? 25000U : (saw_any_tool ? 10000U : 11000U))) break;
         if ((now - wait_t0) > 60000U) break;
         vTaskDelay(std::max<TickType_t>(2, pdMS_TO_TICKS(20)));
     }
@@ -1281,6 +1418,10 @@ void AppVoice::update_robot_feedback(uint32_t now)
         }
         return;
     }
+    if (_camera_active.load()) {
+        set_rgb(160, 0, 220);
+        return;
+    }
     if (st == VoiceState::Thinking) {
         set_rgb(200, 130, 0);
         return;
@@ -1392,6 +1533,24 @@ void AppVoice::build_ui()
     style_box(_face_mouth, COL_WHITE, 5);
     lv_obj_remove_flag(_face_mouth, LV_OBJ_FLAG_CLICKABLE);
 
+    _classic_avatar = std::make_unique<stackchan::avatar::DefaultAvatar>();
+    _classic_avatar->init(_stage, &lv_font_montserrat_16, true);
+    _classic_touch = lv_obj_create(_stage);
+    lv_obj_set_size(_classic_touch, W, H);
+    lv_obj_center(_classic_touch);
+    style_box(_classic_touch, 0x000000, 0);
+    lv_obj_set_style_bg_opa(_classic_touch, LV_OPA_TRANSP, 0);
+    lv_obj_add_flag(_classic_touch, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(_classic_touch, [](lv_event_t* e) {
+        auto* self = static_cast<AppVoice*>(lv_event_get_user_data(e));
+        if (!self->_in_settings) self->on_user_touch("screen");
+    }, LV_EVENT_SHORT_CLICKED, this);
+    lv_obj_add_event_cb(_classic_touch, [](lv_event_t* e) {
+        auto* self = static_cast<AppVoice*>(lv_event_get_user_data(e));
+        self->_in_settings = true;
+        self->refresh_settings_ui();
+    }, LV_EVENT_LONG_PRESSED, this);
+
     _badge_box = lv_obj_create(_stage);
     lv_obj_set_pos(_badge_box, 206, 8);
     lv_obj_set_size(_badge_box, 90, 22);
@@ -1433,7 +1592,7 @@ void AppVoice::build_ui()
         },
         LV_EVENT_CLICKED, this);
 
-    apply_stage_layout(stackchan::avatar::getAvatarStyle() == stackchan::avatar::AvatarStyle::FullFace);
+    apply_stage_layout(true);
 
     // Settings Sub-View (fits 320x240 cleanly below status bar)
     _set_cont = lv_obj_create(_root_screen);
@@ -1621,6 +1780,8 @@ void AppVoice::apply_stage_layout(bool full_face)
 
 void AppVoice::destroy_ui()
 {
+    _classic_avatar.reset();
+    _classic_touch = nullptr;
     if (_root_screen) {
         lv_obj_delete(_root_screen);
         _root_screen = nullptr;
@@ -1771,9 +1932,23 @@ void AppVoice::refresh_ui(uint32_t /*now*/)
             break;
     }
 
+    const bool camera_on = _camera_active.load();
+    if (camera_on) {
+        badge = "KAMERA";
+        badge_bg = 0x6B21A8;
+        ctx_txt = "Zdjecie na zadanie";
+    }
+    const bool show_controls = !_classic_full || st == VoiceState::NeedKey || st == VoiceState::Error ||
+        st == VoiceState::ConnectingWifi || st == VoiceState::AppRunning || camera_on ||
+        (sk.active && !sk.needs_exclusive_speaker);
+    for (auto* obj : {_badge_box, _ctx_pill, _btn_set}) {
+        if (!obj) continue;
+        if (show_controls) lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    }
     if (_stage) {
         lv_obj_set_style_border_color(_stage, lv_color_hex(border_col), 0);
-        lv_obj_set_style_border_width(_stage, border_w, 0);
+        lv_obj_set_style_border_width(_stage, _classic_full ? 0 : border_w, 0);
     }
     if (_badge_box) lv_obj_set_style_bg_color(_badge_box, lv_color_hex(badge_bg), 0);
     if (_lbl_badge) {
@@ -1782,7 +1957,7 @@ void AppVoice::refresh_ui(uint32_t /*now*/)
     }
     if (_lbl_ctx) lv_label_set_text(_lbl_ctx, ctx_txt.c_str());
     if (_halo_bar) {
-        if (st == VoiceState::Listening || st == VoiceState::Speaking) {
+        if (!_classic_full && (st == VoiceState::Listening || st == VoiceState::Speaking)) {
             lv_obj_remove_flag(_halo_bar, LV_OBJ_FLAG_HIDDEN);
             lv_obj_set_style_bg_color(_halo_bar, lv_color_hex(st == VoiceState::Listening ? COL_TEAL : COL_BLUE), 0);
         } else {
@@ -1811,8 +1986,10 @@ void AppVoice::refresh_avatar_anim(uint32_t now)
     const bool show_custom = (!show_full && style == stackchan::avatar::AvatarStyle::Custom &&
                               _img_avatar_calm.data != nullptr);
 
-    if (show_full != _full_face_layout) {
-        apply_stage_layout(show_full);
+    _classic_full = !show_full && !show_custom;
+    const bool full_layout = show_full || _classic_full;
+    if (full_layout != _full_face_layout) {
+        apply_stage_layout(full_layout);
     }
 
     auto set_vis = [](lv_obj_t* o, bool show) {
@@ -1821,14 +1998,44 @@ void AppVoice::refresh_avatar_anim(uint32_t now)
         else lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
     };
     set_vis(_avatar_img, show_full || show_custom);
-    set_vis(_face_eye_l, !show_full && !show_custom);
-    set_vis(_face_eye_r, !show_full && !show_custom);
-    set_vis(_face_mouth, !show_full && !show_custom);
+    set_vis(_face_eye_l, false);
+    set_vis(_face_eye_r, false);
+    set_vis(_face_mouth, false);
+    if (_classic_avatar && _classic_avatar->getPanel()) {
+        set_vis(_classic_avatar->getPanel()->get(), _classic_full);
+    }
+    set_vis(_classic_touch, _classic_full);
 
     const VoiceState st = static_cast<VoiceState>(_state.load());
     const auto sk       = active_skill_status();
 
-    if (show_full && _avatar_img) {
+    if (_classic_full && _classic_avatar) {
+        using E = stackchan::avatar::Emotion;
+        int expr = 0;
+        if (st == VoiceState::Sleep) expr = 5;
+        else if (st == VoiceState::Thinking || st == VoiceState::ConnectingWifi) expr = 4;
+        else if (st == VoiceState::Error || st == VoiceState::NeedKey) expr = 3;
+        else if (st == VoiceState::Speaking) expr = _reply_emotion.load();
+        else if (st == VoiceState::AppRunning && sk.has_audio_energy) expr = 1;
+        if (expr != _last_face_expression) {
+            _last_face_expression = expr;
+            const E emotion = expr == 6 ? E::Neutral : static_cast<E>(expr);
+            _classic_avatar->setEmotion(emotion);
+            _classic_avatar->leftEye().setSize(expr == 6 ? 100 : 0);
+            _classic_avatar->rightEye().setSize(expr == 6 ? 100 : 0);
+        }
+        const bool blink = (now % 4100U) < 120U;
+        const int weight = expr == 5 ? 0 : blink ? 0 : expr == 1 ? 72 :
+                           expr == 2 || expr == 3 ? 70 : expr == 4 ? 75 : 100;
+        _classic_avatar->leftEye().setWeight(weight);
+        _classic_avatar->rightEye().setWeight(weight);
+        int mouth = expr == 6 ? 45 : expr == 1 ? 12 : 0;
+        if (st == VoiceState::Speaking) mouth = std::clamp(_tts_rms.load() / 35, mouth, 100);
+        else if (st == VoiceState::AppRunning && sk.has_audio_energy)
+            mouth = std::clamp(static_cast<int>(sk.audio_level * 100), 0, 100);
+        _classic_avatar->mouth().setWeight(mouth);
+        _classic_avatar->update();
+    } else if (show_full && _avatar_img) {
         // 0:calm, 1:thinking, 2:happy, 3:sleepy, 4:shy, 5:pouty
         int idx = 0;
         if (st == VoiceState::Sleep) {

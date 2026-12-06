@@ -115,6 +115,7 @@ private:
     void handle_model_turn(const cJSON* model_turn);
     void handle_tool_call(const cJSON* tool_call);
     bool execute_pending_tools();
+    bool attach_camera_snapshot(cJSON* item, cJSON* response, std::string& result);
 
     void play_chime_and_settle();
     ListenResult run_listening_phase(bool app_was_paused);
@@ -191,6 +192,13 @@ private:
     int _last_rgb_r         = -1;
     int _last_rgb_g         = -1;
     int _last_rgb_b         = -1;
+    std::atomic<int> _reply_emotion{0};
+    std::atomic<bool> _camera_active{false};
+    bool _camera_used_this_turn = false;
+    bool _classic_full = false;
+    int _last_face_expression = -1;
+    std::unique_ptr<stackchan::avatar::DefaultAvatar> _classic_avatar;
+    lv_obj_t* _classic_touch = nullptr;
     bool _avatar_happy      = false;
     bool _was_dancing       = false;
     bool _full_face_layout  = false;

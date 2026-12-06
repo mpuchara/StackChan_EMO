@@ -76,7 +76,7 @@ public:
 
     ~DefaultAvatar() override;
 
-    void init(lv_obj_t* parent, const lv_font_t* font = &lv_font_montserrat_16);
+    void init(lv_obj_t* parent, const lv_font_t* font = &lv_font_montserrat_16, bool force_classic = false);
     void setEmotion(const Emotion& emotion) override;
     void update() override;
     void setSpriteVariant(int variant);
@@ -85,6 +85,7 @@ public:
 private:
     std::unique_ptr<uitk::lvgl_cpp::Container> _pannel;
     lv_obj_t* _avatar_img      = nullptr;
+    bool _force_classic        = false;
     bool _avatar_enabled       = false;
     bool _full_enabled         = false;
     AvatarStyle _active_style  = AvatarStyle::Classic;

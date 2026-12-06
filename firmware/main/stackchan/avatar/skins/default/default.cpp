@@ -93,8 +93,9 @@ DefaultAvatar::~DefaultAvatar()
     }
 }
 
-void DefaultAvatar::init(lv_obj_t* parent, const lv_font_t* font)
+void DefaultAvatar::init(lv_obj_t* parent, const lv_font_t* font, bool force_classic)
 {
+    _force_classic = force_classic;
     _pannel = std::make_unique<Container>(parent);
     _pannel->align(LV_ALIGN_CENTER, 0, 0);
     _pannel->setSize(320, 240);
@@ -106,7 +107,7 @@ void DefaultAvatar::init(lv_obj_t* parent, const lv_font_t* font)
 
     // Load all 7 Custom Avatar sprites and copy them to PSRAM to avoid Flash SPI contention during audio/Wi-Fi
     _avatar_enabled = false;
-    for (int i = 0; i < 7; ++i) {
+    for (int i = 0; !_force_classic && i < 7; ++i) {
         _avatar_sprites[i] = assets::get_image(kAvatarAssetNames[i]);
         if (_avatar_sprites[i].data != nullptr && _avatar_sprites[i].data_size > 0) {
             uint8_t* psram_copy = static_cast<uint8_t*>(
@@ -126,7 +127,7 @@ void DefaultAvatar::init(lv_obj_t* parent, const lv_font_t* font)
     _key_elements.mouth    = std::make_unique<DefaultMouth>(_pannel->get(), primaryColor, secondaryColor);
 
     _full_enabled = false;
-    if (getAvatarStyle() == AvatarStyle::FullFace) {
+    if (!_force_classic && getAvatarStyle() == AvatarStyle::FullFace) {
         ensure_full_sprites_loaded();
     }
 
@@ -163,7 +164,7 @@ void DefaultAvatar::ensure_full_sprites_loaded()
 
 void DefaultAvatar::sync_avatar_style(bool force)
 {
-    AvatarStyle pref = getAvatarStyle();
+    AvatarStyle pref = _force_classic ? AvatarStyle::Classic : getAvatarStyle();
     if (pref == AvatarStyle::FullFace) ensure_full_sprites_loaded();
 
     AvatarStyle desired = AvatarStyle::Classic;
