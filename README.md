@@ -10,7 +10,7 @@ Inspiracja: mpuchara/Espen, scripts/prepare.py (utrzymywanie stanu Speaking do k
 
 https://mpuchara.github.io/StackChan_EMO/classic/
 
-Nie wgrywaj merged-binary ani nie kasuj flash: poprzednia instalacja mogła nadpisać NVS, co jest jedną z hipotez problemu parowania. Nowy instalator zapisuje wyłącznie aplikację. Wymaga zweryfikowanej fabrycznej wersji 1.6.2, zgodności tabeli partycji i assets oraz ustalenia aktywnego slotu z logów bootloadera: OTA_0 0x20000 lub OTA_1 0x510000. Zrób pełną kopię flash, porównaj tabelę z referencją, nie zaznaczaj Erase device. Nie instaluj przy niezgodności lub niepewności. Nie nadpisujemy NVS, otadata, bootloadera, tabeli partycji ani assets. Zachowanie parowania na fizycznym urządzeniu wymaga testu; fabryczne binarium może różnić się od opublikowanego kodu źródłowego.
+Instalator ma jeden przycisk. Automatycznie odczytuje tabelę partycji, otadata i identyfikator aplikacji oraz sprawdza sumę SHA-256. Wybiera aktywny slot bez ingerencji w NVS, otadata, bootloader, drugą partycję aplikacji i assets. Wymaga fabrycznej wersji 1.6.2 z identycznym układem partycji i zgodnymi assets. Zrób kopię flash przed aktualizacją. Nie używa pełnego kasowania. Przy niezgodności zatrzymuje się przed zapisem. Fabryczne binarium może różnić się od opublikowanego kodu źródłowego; zachowanie parowania nadal wymaga testu sprzętowego.
 
 ## Testy akceptacyjne
 

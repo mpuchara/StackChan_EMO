@@ -41,7 +41,7 @@ jobs:
           shutil.copyfile(binary, "../site/stackchan-voice-app.bin")
           shutil.copyfile(build / "partition_table/partition-table.bin", "../site/partition-table-reference.bin")
           PY
-          cp ../web-flasher/index.html ../web-flasher/manifest.json ../web-flasher/manifest-ota1.json ../site/
+          cp ../web-flasher/index.html ../web-flasher/install.mjs ../web-flasher/ota.mjs ../web-flasher/test-ota.mjs ../site/
           (cd ../site && sha256sum stackchan-voice-app.bin partition-table-reference.bin > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
@@ -59,6 +59,15 @@ jobs:
         with:
           name: stackchan-classic-voice-site
           path: classic
+      - name: Test automatic slot selection and bundle the serial installer
+        shell: bash
+        run: |
+          set -euo pipefail
+          node classic/test-ota.mjs
+          node --check classic/install.mjs
+          curl --fail --location --retry 3 https://unpkg.com/esptool-js@0.7.1/bundle.js -o classic/esptool-bundle.js
+          test -s classic/esptool-bundle.js
+          rm classic/test-ota.mjs
       - name: Publish compiled installer
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,7 +81,7 @@ jobs:
             gh release create classic-current --repo "$REPO" --target "$COMMIT" --prerelease --title "StackChan Classic Voice" --notes "Experimental app-only audio update."
           fi
           gh release upload classic-current stackchan-classic-site.zip --clobber --repo "$REPO"
-          gh release edit classic-current --repo "$REPO" --title "StackChan Classic Voice 1.6.2-voice.1" --notes "Official v1.6.2 plus isolated audio adapter. Verify partition table and active slot. Hardware validation pending."
+          gh release edit classic-current --repo "$REPO" --title "StackChan Classic Voice 1.6.2-voice.1" --notes "Official v1.6.2 plus isolated audio adapter. Installer verifies partition table and automatically selects the active slot. Hardware validation pending."
       - name: Trigger shared Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
