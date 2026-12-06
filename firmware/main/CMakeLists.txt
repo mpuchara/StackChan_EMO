@@ -9,26 +9,6 @@ if(CONFIG_LIBC_NEWLIB_NANO_FORMAT)
         "Component config -> C standard library).")
 endif()
 
-option(STACKCHAN_ENABLE_APP_MUSIC     "Include Music Player & Internet Radio app" ON)
-option(STACKCHAN_ENABLE_APP_ALARM     "Include Alarm Clock, Timer & Stopwatch app" ON)
-option(STACKCHAN_ENABLE_APP_GEMINI    "Include Gemini Live voice assistant app" ON)
-option(STACKCHAN_ENABLE_APP_MCP       "Include MCP voice & robot bridge app" ON)
-option(STACKCHAN_ENABLE_APP_SPEAKER   "Include Wi-Fi & USB-C External Speaker app" ON)
-option(STACKCHAN_ENABLE_APP_VOICE     "Include Always-On Voice Assistant (Wake Word + BG Music) app" ON)
-option(STACKCHAN_ENABLE_APP_TV        "Include Direct Wi-Fi Android TV Remote (TV) app" ON)
-option(STACKCHAN_ENABLE_APP_FX        "Include Currency Converter (FX) app" OFF)
-option(STACKCHAN_ENABLE_APP_HEALTH    "Include Presence & Active Breaks (HEALTH) app" OFF)
-option(STACKCHAN_ENABLE_APP_GAMES     "Include Board Game Companion (GAMES) app" OFF)
-option(STACKCHAN_ENABLE_APP_DECK      "Include Stream Deck (DECK) app" OFF)
-option(STACKCHAN_ENABLE_APP_NFC       "Include NFC Studio (NFC) app" OFF)
-option(STACKCHAN_ENABLE_APP_HOME      "Include Smart Home & IR (HOME) app" OFF)
-option(STACKCHAN_ENABLE_APP_CALENDAR  "Include Google Calendar (CALENDAR) app" OFF)
-option(STACKCHAN_ENABLE_APP_ENGLISH   "Include English Teacher (ENGLISH) app" OFF)
-option(STACKCHAN_ENABLE_APP_TRAKT     "Include Trakt.tv Tracker (TRAKT) app" OFF)
-option(STACKCHAN_ENABLE_APP_FILES     "Include MicroSD File Explorer (FILES) app" OFF)
-option(STACKCHAN_ENABLE_APP_COMPANION "Include Autonomous Companion (BUDDY) app" OFF)
-option(STACKCHAN_ENABLE_APP_SENTINEL  "Include CI/CD & Unity Build Sentinel (SENTINEL) app" OFF)
-
 file(GLOB_RECURSE STACK_CHAN_SOURCES
     "apps/*.c"
     "apps/*.cc"
@@ -43,79 +23,6 @@ file(GLOB_RECURSE STACK_CHAN_SOURCES
     "stackchan/*.cc"
     "stackchan/*.cpp"
 )
-if(NOT STACKCHAN_ENABLE_APP_MUSIC)
-    if(STACKCHAN_ENABLE_APP_VOICE)
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_music_player/app_music_player\\.cpp$")
-    else()
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_music_player/")
-    endif()
-endif()
-if(NOT STACKCHAN_ENABLE_APP_ALARM)
-    if(STACKCHAN_ENABLE_APP_VOICE)
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_alarm/app_alarm\\.cpp$")
-    else()
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_alarm/")
-    endif()
-endif()
-if(NOT STACKCHAN_ENABLE_APP_GEMINI)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_gemini/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_MCP)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_mcp/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_SPEAKER)
-    if(STACKCHAN_ENABLE_APP_VOICE)
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_speaker/app_speaker\\.cpp$")
-    else()
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_speaker/")
-    endif()
-endif()
-if(NOT STACKCHAN_ENABLE_APP_VOICE)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_voice/")
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/common/music_engine\\.cpp$")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_TV)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_tv/")
-    if(NOT STACKCHAN_ENABLE_APP_VOICE)
-        list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/common/tv_remote_service\\.cpp$")
-    endif()
-endif()
-if(NOT STACKCHAN_ENABLE_APP_FX)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_fx/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_HEALTH)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_health/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_GAMES)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_games/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_DECK)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_deck/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_NFC)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_nfc/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_HOME)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_home/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_CALENDAR)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_calendar/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_ENGLISH)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_english/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_TRAKT)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_trakt/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_FILES)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_files/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_COMPANION)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_companion/")
-endif()
-if(NOT STACKCHAN_ENABLE_APP_SENTINEL)
-    list(FILTER STACK_CHAN_SOURCES EXCLUDE REGEX "/apps/app_sentinel/")
-endif()
 set(STACK_CHAN_INCLUDE_DIRS 
     "."
 )
@@ -401,7 +308,6 @@ idf_component_register(SRCS ${SOURCES}
                         esp_psram
                         esp_netif
                         esp_http_client
-                        esp_http_server
                         mbedtls
                         espressif__cjson
                         esp_eth
@@ -421,8 +327,6 @@ idf_component_register(SRCS ${SOURCES}
                         efuse
                         bt
                         fatfs
-                        sdmmc
-                        vfs
                         ArduinoJson
                         esp-now
                         mooncake
@@ -653,25 +557,3 @@ if ("${size}" AND "${offset}")
 else()
     message(STATUS "Assets partition not found, using v1 partition table")
 endif()
-
-target_compile_definitions(${COMPONENT_LIB} PRIVATE
-    STACKCHAN_ENABLE_APP_MUSIC=$<BOOL:${STACKCHAN_ENABLE_APP_MUSIC}>
-    STACKCHAN_ENABLE_APP_ALARM=$<BOOL:${STACKCHAN_ENABLE_APP_ALARM}>
-    STACKCHAN_ENABLE_APP_GEMINI=$<BOOL:${STACKCHAN_ENABLE_APP_GEMINI}>
-    STACKCHAN_ENABLE_APP_MCP=$<BOOL:${STACKCHAN_ENABLE_APP_MCP}>
-    STACKCHAN_ENABLE_APP_SPEAKER=$<BOOL:${STACKCHAN_ENABLE_APP_SPEAKER}>
-    STACKCHAN_ENABLE_APP_VOICE=$<BOOL:${STACKCHAN_ENABLE_APP_VOICE}>
-    STACKCHAN_ENABLE_APP_TV=$<BOOL:${STACKCHAN_ENABLE_APP_TV}>
-    STACKCHAN_ENABLE_APP_FX=$<BOOL:${STACKCHAN_ENABLE_APP_FX}>
-    STACKCHAN_ENABLE_APP_HEALTH=$<BOOL:${STACKCHAN_ENABLE_APP_HEALTH}>
-    STACKCHAN_ENABLE_APP_GAMES=$<BOOL:${STACKCHAN_ENABLE_APP_GAMES}>
-    STACKCHAN_ENABLE_APP_DECK=$<BOOL:${STACKCHAN_ENABLE_APP_DECK}>
-    STACKCHAN_ENABLE_APP_NFC=$<BOOL:${STACKCHAN_ENABLE_APP_NFC}>
-    STACKCHAN_ENABLE_APP_HOME=$<BOOL:${STACKCHAN_ENABLE_APP_HOME}>
-    STACKCHAN_ENABLE_APP_CALENDAR=$<BOOL:${STACKCHAN_ENABLE_APP_CALENDAR}>
-    STACKCHAN_ENABLE_APP_ENGLISH=$<BOOL:${STACKCHAN_ENABLE_APP_ENGLISH}>
-    STACKCHAN_ENABLE_APP_TRAKT=$<BOOL:${STACKCHAN_ENABLE_APP_TRAKT}>
-    STACKCHAN_ENABLE_APP_FILES=$<BOOL:${STACKCHAN_ENABLE_APP_FILES}>
-    STACKCHAN_ENABLE_APP_COMPANION=$<BOOL:${STACKCHAN_ENABLE_APP_COMPANION}>
-    STACKCHAN_ENABLE_APP_SENTINEL=$<BOOL:${STACKCHAN_ENABLE_APP_SENTINEL}>
-)

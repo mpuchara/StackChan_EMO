@@ -74,16 +74,6 @@ void AppSetup::onOpen()
               [&]() {
                   _destroy_menu = true;
                   _worker       = std::make_unique<TimezoneWorker>();
-              }},
-             {"Avatar",
-              [&]() {
-                  _destroy_menu = true;
-                  _worker       = std::make_unique<AvatarStyleWorker>();
-              }},
-             {"Status Bar",
-              [&]() {
-                  _destroy_menu = true;
-                  _worker       = std::make_unique<StatusBarModeWorker>();
               }}},
         },
         {
@@ -212,6 +202,6 @@ void AppSetup::onClose()
     view::destroy_status_bar();
 
     if (_need_warm_reset) {
-        GetHAL().requestWarmReboot(8);
+        GetHAL().requestWarmReboot(6);
     }
 }

@@ -4,9 +4,6 @@
  * SPDX-License-Identifier: MIT
  */
 #include "app_launcher.h"
-#if STACKCHAN_ENABLE_APP_ALARM
-#include <apps/app_alarm/alarm_service.h>
-#endif
 #include <hal/hal.h>
 #include <hal/hal_toggles.h>
 #include <mooncake.h>
@@ -27,10 +24,6 @@ void AppLauncher::onLauncherCreate()
 void AppLauncher::onLauncherOpen()
 {
     mclog::tagInfo(getAppInfo().name, "on open");
-
-#if STACKCHAN_ENABLE_APP_ALARM
-    AlarmService::instance().setLauncherActive(true);
-#endif
 
     LvglLockGuard lock;
 
@@ -59,16 +52,6 @@ void AppLauncher::onLauncherRunning()
     } else {
         _view->update();
         screensaver_update();
-
-#if STACKCHAN_ENABLE_APP_ALARM
-        // Background alarm fired while on the launcher: open AppAlarm directly
-        auto& alarm_svc = AlarmService::instance();
-        if (alarm_svc.hasLauncherOpenRequest() && alarm_svc.appId() >= 0) {
-            alarm_svc.clearLauncherOpenRequest();
-            _screensaver.reset();
-            openApp(alarm_svc.appId());
-        }
-#endif
     }
 
     GetStackChan().update();
@@ -77,10 +60,6 @@ void AppLauncher::onLauncherRunning()
 void AppLauncher::onLauncherClose()
 {
     mclog::tagInfo(getAppInfo().name, "on close");
-
-#if STACKCHAN_ENABLE_APP_ALARM
-    AlarmService::instance().setLauncherActive(false);
-#endif
 
     LvglLockGuard lock;
 

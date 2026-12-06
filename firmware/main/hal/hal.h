@@ -81,7 +81,6 @@ namespace app_center {
 
 struct AppInfo_t {
     std::string name;
-    std::string version;
     std::string iconUrl;
     std::string description;
     std::string firmwareUrl;
@@ -283,13 +282,7 @@ public:
 
     /* -------------------------------- App center ------------------------------- */
     app_center::AppInfoList_t fetchAppList();
-    bool launchApp(std::string_view url, std::function<void(int)> onProgress);
-    int getAppStoreSource();            // 0 = Official, 1 = Community, 2 = SD Card (/sd/apps)
-    void setAppStoreSource(int source);
-    bool isCustomAppStoreEnabled();
-    void setCustomAppStoreEnabled(bool enabled);
-    std::string getCustomAppStoreUrl();
-    void setCustomAppStoreUrl(std::string_view url);
+    void launchApp(std::string_view url, std::function<void(int)> onProgress);
 
     /* --------------------------------- EzData --------------------------------- */
     void startEzDataService(std::function<void(std::string_view)> onStartLog);

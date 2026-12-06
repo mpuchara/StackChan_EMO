@@ -1,0 +1,135 @@
+name: Classic firmware and web flasher
+
+on:
+  push:
+    branches: [classic]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stackchan-classic-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: espressif/idf:release-v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Test pitch limits and UART packets
+        shell: bash
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror firmware/tests/pitch_safety_test.cpp -o /tmp/pitch_safety_test
+          /tmp/pitch_safety_test
+          c++ -std=gnu++17 -I firmware/tests/servo_bus_stubs firmware/tests/servo_bus_test.cpp firmware/main/hal/drivers/FTServo_Arduino/src/SCS.cpp firmware/main/hal/drivers/FTServo_Arduino/src/SCSCL.cpp -o /tmp/servo_bus_test
+          /tmp/servo_bus_test
+          c++ -std=c++17 -I firmware/main firmware/tests/motion_math_test.cpp firmware/main/stackchan/motion/motion_math.cpp -o /tmp/motion_math_test
+          /tmp/motion_math_test
+      - name: Build original M5Stack firmware
+        shell: bash
+        working-directory: firmware
+        run: |
+          set -eo pipefail
+          git config --global --add safe.directory "*"
+          . /opt/esp/idf/export.sh
+          python3 ./fetch_repos.py
+          idf.py set-target esp32s3
+          idf.py build
+          idf.py merge-bin -o stackchan-classic-merged.bin
+          test -s build/stackchan-classic-merged.bin
+          mkdir -p ../site
+          cp ../web-flasher/index.html ../web-flasher/manifest.json ../site/
+          cp build/stackchan-classic-merged.bin ../site/
+          (cd ../site && sha256sum stackchan-classic-merged.bin > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stackchan-classic-site
+          path: site/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: stackchan-classic-site
+          path: classic
+      - name: Persist tested installer for future Pages deployments
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          COMMIT: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd classic && sha256sum -c SHA256SUMS.txt && zip -q ../stackchan-classic-site.zip index.html manifest.json stackchan-classic-merged.bin SHA256SUMS.txt)
+          if ! gh release view classic-current --repo "$REPO" >/dev/null 2>&1; then
+            gh release create classic-current --repo "$REPO" --target "$COMMIT" --prerelease --title "StackChan Classic 1.6.2-classic.1" --notes "Original M5Stack firmware with pitch and Xiaozhi audio fixes. Hardware validation pending."
+          fi
+          gh release upload classic-current stackchan-classic-site.zip --clobber --repo "$REPO"
+
+  deploy:
+    needs: publish
+    runs-on: ubuntu-latest
+    concurrency:
+      group: stackchan-shared-pages
+      cancel-in-progress: false
+    permissions:
+      actions: read
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}classic/
+    steps:
+      - name: Find latest EMO build without changing main
+        id: emo
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact="$(gh api --paginate "repos/$REPO/actions/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false and (.name | startswith("stackchan-emo-")) and .workflow_run.head_branch == "main") | [.name, .workflow_run.id, .workflow_run.head_sha] | @tsv' | sed -n '1p')"
+          test -n "$artifact"
+          IFS=$'\t' read -r name run sha <<< "$artifact"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.emo.outputs.sha }}
+          path: emo-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.emo.outputs.name }}
+          run-id: ${{ steps.emo.outputs.run }}
+          github-token: ${{ github.token }}
+          path: site
+      - name: Preserve EMO root
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp emo-source/web-flasher/index.html emo-source/web-flasher/manifest.json site/
+          (cd site && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/download-artifact@v4
+        with:
+          name: stackchan-classic-site
+          path: site/classic
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - name: Publish both installers
+        id: deployment
+        uses: actions/deploy-pages@v4

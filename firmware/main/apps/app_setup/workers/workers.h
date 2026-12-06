@@ -9,7 +9,6 @@
 #include <uitk/short_namespace.hpp>
 #include <hal/hal.h>
 #include <hal/utils/network_diagnostics/network_diagnostics.h>
-#include <stackchan/avatar/skins/default/default.h>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -465,51 +464,6 @@ public:
 private:
     std::unique_ptr<PageAccount> _page_account;
     std::unique_ptr<FactoryResetWorker> _worker_reset;
-};
-
-/**
- * @brief Select between Classic StackChan and Custom Avatar avatar styles.
- *
- */
-class AvatarStyleWorker : public WorkerBase {
-public:
-    AvatarStyleWorker();
-    void update() override;
-
-private:
-    void refresh_buttons();
-
-    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
-    std::unique_ptr<uitk::lvgl_cpp::Label> _label_title;
-    std::unique_ptr<uitk::lvgl_cpp::Label> _label_hint;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_classic;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_custom_avatar;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_full_face;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_confirm;
-
-    stackchan::avatar::AvatarStyle _selected_style = stackchan::avatar::AvatarStyle::Custom;
-};
-
-/**
- * @brief Select between Fixed and Auto-hide top Status Bar modes.
- *
- */
-class StatusBarModeWorker : public WorkerBase {
-public:
-    StatusBarModeWorker();
-    void update() override;
-
-private:
-    void refresh_buttons();
-
-    std::unique_ptr<uitk::lvgl_cpp::Container> _panel;
-    std::unique_ptr<uitk::lvgl_cpp::Label> _label_title;
-    std::unique_ptr<uitk::lvgl_cpp::Label> _label_hint;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_fixed;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_autohide;
-    std::unique_ptr<uitk::lvgl_cpp::Button> _btn_confirm;
-
-    bool _use_fixed = true;
 };
 
 }  // namespace setup_workers

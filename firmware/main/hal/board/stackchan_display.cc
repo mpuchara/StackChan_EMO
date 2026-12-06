@@ -333,24 +333,19 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
 
     auto& avatar = stackchan.avatar();
 
-    // Map emotion string to stackchan::Emotion (and extended Custom Avatar sprite states)
-    auto* custom_avatar = dynamic_cast<DefaultAvatar*>(&avatar);
-
+    // Map emotion string to stackchan::Emotion
     if (strcmp(emotion, "neutral") == 0) {
         avatar.setEmotion(Emotion::Neutral);
-    } else if (strcmp(emotion, "happy") == 0 || strcmp(emotion, "laughing") == 0 || strcmp(emotion, "funny") == 0) {
+    } else if (strcmp(emotion, "happy") == 0) {
         avatar.setEmotion(Emotion::Happy);
-    } else if (strcmp(emotion, "angry") == 0 || strcmp(emotion, "pouty") == 0) {
+    } else if (strcmp(emotion, "laughing") == 0) {
+        avatar.setEmotion(Emotion::Happy);
+    } else if (strcmp(emotion, "angry") == 0) {
         avatar.setEmotion(Emotion::Angry);
-    } else if (strcmp(emotion, "sad") == 0 || strcmp(emotion, "crying") == 0 || strcmp(emotion, "shy") == 0 ||
-               strcmp(emotion, "embarrassed") == 0) {
+    } else if (strcmp(emotion, "sad") == 0) {
         avatar.setEmotion(Emotion::Sad);
-    } else if (strcmp(emotion, "smug") == 0 || strcmp(emotion, "cool") == 0 || strcmp(emotion, "confident") == 0 ||
-               strcmp(emotion, "winking") == 0) {
-        avatar.setEmotion(Emotion::Happy);
-        if (custom_avatar) {
-            custom_avatar->setSpriteVariant(5); // Smug
-        }
+    } else if (strcmp(emotion, "crying") == 0) {
+        avatar.setEmotion(Emotion::Sad);
     } else if (strcmp(emotion, "sleepy") == 0) {
         avatar.setEmotion(Emotion::Sleepy);
         avatar.setSpeech("Zzz…");
@@ -362,6 +357,8 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         if (idle_motion_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_motion_modifier_id_);
             idle_motion_modifier_id_ = -1;
+        }
+        if (idle_expression_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_expression_modifier_id_);
             idle_expression_modifier_id_ = -1;
         }
@@ -370,7 +367,7 @@ void StackChanAvatarDisplay::SetEmotion(const char* emotion)
         auto& motion = GetStackChan().motion();
         motion.pitchServo().moveWithSpeed(0, 80);
 
-    } else if (strcmp(emotion, "doubtful") == 0 || strcmp(emotion, "thinking") == 0 || strcmp(emotion, "confused") == 0) {
+    } else if (strcmp(emotion, "doubtful") == 0) {
         avatar.setEmotion(Emotion::Doubt);
     } else {
         ESP_LOGW(TAG, "Unknown emotion: %s, using NEUTRAL", emotion);
@@ -508,10 +505,6 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
             speaking_modifier_id_ = -1;
         }
 
-        if (auto* custom_avatar = dynamic_cast<DefaultAvatar*>(&avatar)) {
-            custom_avatar->setSpriteVariant(1); // Thinking / attentive while listening
-        }
-
         GetHAL().setRgbColor(0, 0, 50, 0);
         GetHAL().refreshRgb();
 
@@ -525,10 +518,6 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
             speaking_modifier_id_ = -1;
         }
 
-        if (auto* custom_avatar = dynamic_cast<DefaultAvatar*>(&avatar)) {
-            custom_avatar->setSpriteVariant(-1); // Return to current emotion (Calm by default)
-        }
-
         is_idle = true;
 
         GetHAL().setRgbColor(0, 0, 0, 0);
@@ -537,10 +526,6 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
     } else if (strcmp(status, Lang::Strings::SPEAKING) == 0) {
         if (speaking_modifier_id_ < 0) {
             speaking_modifier_id_ = stackchan.addModifier(std::make_unique<SpeakingModifier>(0, 60, true, true));
-        }
-
-        if (auto* custom_avatar = dynamic_cast<DefaultAvatar*>(&avatar)) {
-            custom_avatar->setSpriteVariant(-1); // Allow animated alternation while speaking
         }
 
         GetHAL().setRgbColor(0, 0, 0, 50);
@@ -553,8 +538,9 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         // Start idle motion
         ESP_LOGW(TAG, "Start idle motion");
         if (idle_motion_modifier_id_ < 0 && idle_motion_level_ > 0) CreateIdleMotionModifier();
-        if (idle_expression_modifier_id_ < 0)
+        if (idle_expression_modifier_id_ < 0) {
             idle_expression_modifier_id_ = stackchan.addModifier(std::make_unique<IdleExpressionModifier>());
+        }
 
         _is_xiaozhi_idle = true;
     } else {
@@ -563,8 +549,6 @@ void StackChanAvatarDisplay::SetStatus(const char* status)
         if (idle_motion_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_motion_modifier_id_);
             idle_motion_modifier_id_ = -1;
-        }
-        if (idle_expression_modifier_id_ >= 0) {
             stackchan.removeModifier(idle_expression_modifier_id_);
             idle_expression_modifier_id_ = -1;
         }

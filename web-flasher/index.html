@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StackChan EMO — instalator USB</title>
+<title>StackChan Classic — instalator USB</title>
 <script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
 <style>
 :root{color-scheme:dark;font:16px/1.6 system-ui,sans-serif;background:#101521;color:#edf2fb}
@@ -16,9 +16,9 @@ small{color:#a7b6cb} .warning{border-left:3px solid #e8ba6e;padding-left:14px}
 </style>
 </head>
 <body><main>
-<div class="badge">COMMUNITY SUITE 1.5.0-EMO.6</div>
-<h1>StackChan EMO</h1>
-<p>Firmware dla M5Stack StackChan / CoreS3 (ESP32-S3). Granica bezpieczeństwa głowy: <strong>55°</strong>; maksymalny cel ruchu 45° (10° zapasu), również w MOVE i DANCE. VOICE: rozmowa po polsku, analiza zdjęć na żądanie i pełnoekranowa twarz; AI.AGENT: płynniejsze ruchy i synchronizacja ust z rzeczywistą mową Xiaozhi, większy bufor audio.</p>
+<div class="badge">ORYGINALNY M5STACK 1.6.2-CLASSIC.1</div>
+<h1>StackChan Classic</h1>
+<p>Firmware dla M5Stack StackChan / CoreS3 (ESP32-S3). Granica bezpieczeństwa głowy: <strong>55°</strong>; maksymalny cel ruchu 45° (10° zapasu), również w MOVE i DANCE. Oryginalny wygląd i menu M5Stack, AI.AGENT Xiaozhi z większym buforem audio, synchronizacją TTS i ruchu ust. W konfiguracji Xiaozhi wybierz polski język i głos.</p>
 <p class="warning">Zrób kopię konfiguracji przed instalacją. Pełny obraz może nadpisać ustawienia. Po instalacji sprawdź kalibrację położenia na wprost i testuj ruch ostrożnie.</p>
 <ol><li>Otwórz tę stronę w Chrome lub Edge na komputerze.</li><li>Podłącz StackChan przewodem USB-C do transmisji danych.</li><li>Kliknij „Zainstaluj firmware” i wybierz port szeregowy robota.</li></ol>
 <esp-web-install-button manifest="./manifest.json">
@@ -26,6 +26,6 @@ small{color:#a7b6cb} .warning{border-left:3px solid #e8ba6e;padding-left:14px}
 <span slot="unsupported">Ta przeglądarka nie obsługuje Web Serial. Użyj Chrome lub Edge.</span>
 <span slot="not-allowed">Instalacja wymaga bezpiecznego połączenia HTTPS.</span>
 </esp-web-install-button>
-<p><a href="./stackchan-emo-merged.bin" download>Pobierz firmware BIN</a> · <a href="./SHA256SUMS.txt">SHA-256</a></p>
-<small>Obraz do M5Burner/esptool: adres 0x0. Zmiana firmware przez APP.CENTER może usunąć ograniczenie ruchu. Projekt bazowy: <a href="https://github.com/NicolasChicunque/StackChan/tree/store-v1.5.0">StackChan Community Suite</a> (MIT). <a href="https://github.com/mpuchara/StackChan_EMO">Kod EMO</a>.</small>
+<p><a href="./stackchan-classic-merged.bin" download>Pobierz firmware BIN</a> · <a href="./SHA256SUMS.txt">SHA-256</a></p>
+<small>Obraz do M5Burner/esptool: adres 0x0. Fabryczna aktualizacja OTA lub APP.CENTER może usunąć ograniczenie ruchu. Projekt bazowy: <a href="https://github.com/m5stack/StackChan/tree/28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400">M5Stack StackChan</a> (MIT). <a href="https://github.com/mpuchara/StackChan_EMO/tree/classic">Repozytorium</a>.</small>
 </main></body></html>
