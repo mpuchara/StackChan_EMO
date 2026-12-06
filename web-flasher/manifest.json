@@ -1,0 +1,15 @@
+{
+  "name": "StackChan EMO",
+  "version": "1.5.0-emo.1",
+  "builds": [
+    {
+      "chipFamily": "ESP32-S3",
+      "parts": [
+        {
+          "path": "stackchan-emo-merged.bin",
+          "offset": 0
+        }
+      ]
+    }
+  ]
+}
