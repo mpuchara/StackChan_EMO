@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-      - name: Build unmodified StackChan firmware
+      - name: Build StackChan EMO firmware
         shell: bash
         working-directory: firmware
         run: |
@@ -60,6 +60,7 @@ jobs:
     permissions:
       contents: read
       pages: write
+      actions: read
       id-token: write
     environment:
       name: github-pages
@@ -75,6 +76,22 @@ jobs:
         with:
           path: site
           name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Wait for Pages artifact to become visible in REST API
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in {1..18}; do
+            if gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --jq '.artifacts[] | select(.expired == false) | .name' | grep -Fxq "$ARTIFACT"; then
+              echo "Pages artifact visible: $ARTIFACT"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Pages artifact did not become visible; verified firmware is still in the build artifact."
+          exit 1
       - uses: actions/deploy-pages@v4
         id: deployment
         with:

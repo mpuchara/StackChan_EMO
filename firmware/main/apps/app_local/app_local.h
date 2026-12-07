@@ -4,6 +4,7 @@
 class AppLocal : public mooncake::AppAbility {
 public:
     AppLocal();
+    void onCreate() override {}
     void onOpen() override;
     void onRunning() override;
     void onClose() override;

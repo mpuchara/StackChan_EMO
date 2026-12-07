@@ -186,7 +186,7 @@ void update(){
         std::lock_guard<std::mutex> lock(guard);snap=next;
     }
 }
-void stop(){stop_http();clear_ap();in_setup=false;waiting_sta=false;std::lock_guard<std::mutex> lock(guard);ip.clear();code.clear();pending=Pending{};}
+void stop(){stop_http();clear_ap();if(WifiManager::GetInstance().IsInitialized())WifiManager::GetInstance().StopStation();in_setup=false;waiting_sta=false;std::lock_guard<std::mutex> lock(guard);ip.clear();code.clear();pending=Pending{};}
 bool setup_mode(){return in_setup.load();}
 std::string screen_text(){
     std::lock_guard<std::mutex> lock(guard);
