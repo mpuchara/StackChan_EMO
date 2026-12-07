@@ -19,8 +19,9 @@ small{color:#a7b6cb}.warning{border-left:3px solid #e8ba6e;padding-left:14px}
 <div class="badge">STACKCHAN EMO · MUSIC + GEMINI</div>
 <h1>Instalator StackChan</h1>
 <p id="version">M5Stack StackChan / CoreS3 (ESP32-S3)</p>
-<p>Jedna wersja firmware, budowana bezpośrednio z naszego repozytorium. Oficjalna baza M5Stack v1.6.2 z dwoma dodatkowymi aplikacjami: MUSIC (radio i muzyka) oraz GEMINI (Live). Zachowano oryginalny launcher i parowanie.</p>
-<p class="warning"><strong>Przed instalacją wykonaj kopię całej pamięci flash (16 MB).</strong> W instalatorze nie zaznaczaj opcji kasowania całej pamięci. Zapisujemy zakresy z kompilacji, pomijając partycję NVS, ale konfiguracja i parowanie z aplikacją nie są gwarantowane.</p>
+<p>Jedna wersja firmware, budowana bezpośrednio z naszego repozytorium. Oficjalna baza M5Stack v1.6.2 z dwoma dodatkowymi aplikacjami: MUSIC (radio i muzyka) oraz GEMINI (Live). Zachowano oryginalny launcher.</p>
+<p class="warning"><strong>Uwaga: firmware EMO nie obsługuje oficjalnego parowania z StackChan World.</strong> M5Stack nie udostępnia produkcyjnego modułu uwierzytelniania w kodzie publicznym. <a href="https://github.com/m5stack/StackChan/issues/134">Potwierdzenie producenta</a>. Jeśli potrzebujesz oficjalnej aplikacji, użyj <a href="https://burner.m5stack.com/device/stackchan">fabrycznego firmware w M5Burner</a>.</p>
+<p class="warning"><strong>Przed instalacją wykonaj kopię całej pamięci flash (16 MB).</strong> W instalatorze nie zaznaczaj opcji kasowania całej pamięci. Zapisujemy zakresy z kompilacji, pomijając partycję NVS, ale zapis innych partycji może zmienić konfigurację. Zachowanie NVS nie przywraca oficjalnego uwierzytelniania.</p>
 <ol><li>Otwórz stronę w Chrome lub Edge na komputerze.</li><li>Podłącz robota przewodem USB-C do transmisji danych.</li><li>Kliknij „Zainstaluj firmware” i wybierz port szeregowy.</li></ol>
 <esp-web-install-button manifest="./manifest.json">
 <button slot="activate">Zainstaluj firmware</button>
