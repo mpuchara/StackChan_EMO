@@ -10,6 +10,7 @@
 #include <mooncake_log.h>
 #include <stackchan/stackchan.h>
 #include <cstdint>
+#include <apps/common/emo_local.h>
 
 using namespace mooncake;
 
@@ -27,15 +28,8 @@ void AppLauncher::onLauncherOpen()
 
     LvglLockGuard lock;
 
-    if (!_startup_checked && GetHAL().consumeAppSetupRequest()) {
-        mclog::tagInfo(getAppInfo().name, "resume App setup after network/binding failure");
-        _startup_worker = std::make_unique<setup_workers::WifiSetupWorker>();
-    } else if (!_startup_checked && !GetHAL().isAppConfiged()) {
-        mclog::tagInfo(getAppInfo().name, "app not configured, start startup worker");
-        _startup_worker = std::make_unique<setup_workers::StartupWorker>();
-    } else {
-        create_launcher_view();
-    }
+    // EMO uses its own authenticated local portal, not factory app binding.
+    create_launcher_view();
 }
 
 void AppLauncher::onLauncherRunning()
@@ -88,6 +82,9 @@ void AppLauncher::create_launcher_view()
             restore_app_id   = app_props[index].appID;
         }
         GetHAL().clearWarmRebootRequest();
+    }
+    if (restore_app_id < 0 && emo_local::setup_mode()) {
+        for (const auto& props : app_props) if (props.info.name == "LOCAL") restore_app_id = props.appID;
     }
     std::vector<mooncake::AppProps_t> filtered_props;
     for (const auto& props : app_props) {

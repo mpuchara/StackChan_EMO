@@ -26,3 +26,7 @@ MUSIC and GEMINI are selectively ported from NicolasChicunque/StackChan `store-v
 ## Confirmed upstream authentication limitation
 
 `firmware/main/hal/utils/secret_logic/secret_logic.cpp` has weak placeholder implementations for `generate_handshake_token()` and `generate_auth_token()`. StackChan World expects encrypted identity data; the public implementation returns a fixed placeholder. The exact pairing error is emitted by the exception handler in `app/lib/view/popup/select_blue_device.dart` after decoding the response. M5Stack confirmed that production authentication is not included and no configuration option or published component enables it (https://github.com/m5stack/StackChan/issues/134 and https://github.com/m5stack/StackChan/issues/105). Preserving NVS cannot replace this missing code. For official app compatibility, restore the official firmware via https://burner.m5stack.com/device/stackchan. For an independent EMO build, a separate local provisioning and control path is required. Do not copy production credentials or weaken verification.
+
+## Independent local control
+
+EMO now has a robot-hosted LOCAL portal and Android prototype. See [emo-app/README.md](emo-app/README.md) for Wi-Fi provisioning, security constraints and the versioned API. The launcher no longer blocks on factory app binding. The production M5Stack authentication limitation remains unchanged.

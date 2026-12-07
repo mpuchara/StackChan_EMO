@@ -16,6 +16,7 @@
 #include <sys/time.h>
 #include <esp_sntp.h>
 #include <atomic>
+#include <apps/common/emo_local.h>
 
 static std::string _tag = "Network";
 
@@ -53,6 +54,10 @@ void Hal::startNetwork(std::function<void(std::string_view)> onLog)
         return;
     }
 
+    if (emo_local::setup_mode()) {
+        if (onLog) onLog("Configure Wi-Fi in LOCAL first.");
+        GetHAL().requestAppSetup();
+    }
     std::atomic<bool> network_connected = false;
     std::atomic<bool> setup_required    = false;
 
@@ -113,7 +118,7 @@ void Hal::startNetwork(std::function<void(std::string_view)> onLog)
         if (setup_required || uint32_t(millis() - started_at) >= 65000) {
             board.SetNetworkEventCallback(nullptr);
             if (onLog) {
-                onLog("WiFi unavailable. Open StackChan World to set up WiFi.");
+                onLog("WiFi unavailable. Open the EMO LOCAL setup portal.");
             }
             requestAppSetup();
         }

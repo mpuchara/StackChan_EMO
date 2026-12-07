@@ -15,3 +15,5 @@
 
 #include "app_music_player/app_music_player.h"
 #include "app_gemini/app_gemini.h"
+
+#include "app_local/app_local.h"

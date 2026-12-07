@@ -10,6 +10,7 @@
 #include <apps/apps.h>
 #include <hal/hal.h>
 #include <hal/hal_toggles.h>
+#include <apps/common/emo_local.h>
 
 using namespace mooncake;
 using namespace smooth_ui_toolkit;
@@ -27,7 +28,9 @@ extern "C" void app_main(void)
     ui_hal::on_delay([](uint32_t ms) { GetHAL().delay(ms); });
     ui_hal::on_get_tick([]() { return GetHAL().millis(); });
 
-    const bool skip_mooncake = GetHAL().getXiaozhiConfig().startAiAgentOnBoot && GetHAL().getWarmRebootTarget() < 0;
+    // EMO starts the launcher so local provisioning never depends on cloud binding.
+    emo_local::start(GetHAL().consumeAppSetupRequest());
+    const bool skip_mooncake = false;
 
     if (!skip_mooncake) {
         // Install apps
@@ -45,12 +48,14 @@ extern "C" void app_main(void)
         // Add new apps after the original list; preserve stock app indices.
         GetMooncake().installApp(std::make_unique<AppMusicPlayer>());
         GetMooncake().installApp(std::make_unique<AppGemini>());
+        GetMooncake().installApp(std::make_unique<AppLocal>());
 
         // Main loop
         while (1) {
             GetHAL().feedTheDog();
             GetHAL().updateHeapStatusLog();
 
+            emo_local::update();
             GetMooncake().update();
 
             if (GetHAL().isXiaozhiStartRequested()) {
@@ -58,6 +63,8 @@ extern "C" void app_main(void)
             }
         }
 
+        // Native AI owns its own network lifetime. Do not expose a stale local API.
+        emo_local::stop();
         // Uninstall all apps and destroy mooncake
         GetMooncake().uninstallAllApps();
         DestroyMooncake();

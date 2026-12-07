@@ -48,9 +48,7 @@ void AppSetup::onOpen()
             "Wi-Fi",
             {{"Change Wi-Fi",
               [&]() {
-                  _destroy_menu    = true;
-                  _need_warm_reset = true;
-                  _worker          = std::make_unique<WifiSetupWorker>();
+                  GetHAL().requestAppSetup();
               }},
              {"Testing service",
               [&]() {

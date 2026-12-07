@@ -54,14 +54,24 @@ constexpr uint32_t gemini_pixel(int x,int y) {
     if (sx+sy<=14 && sx*sy<=19) c=0xffffff;
     return c;
 }
-template<bool Music> constexpr auto pixels() {
+constexpr uint32_t local_pixel(int x,int y) {
+    uint32_t c=0x70d7c8;
+    if(disk(x,y,72,74,63)) c=0x287f82;
+    if(disk(x,y,72,69,61)) c=0x163d50;
+    int dx=x-72,dy=y-101,rr=dx*dx+dy*dy;
+    if(dy<0 && abs_i(dx)<-dy && ((rr>=49*49&&rr<=55*55)||(rr>=32*32&&rr<=38*38)||(rr>=15*15&&rr<=21*21)))c=0xd4fff5;
+    if(disk(x,y,72,101,6))c=0xd4fff5;
+    return c;
+}
+template<int Mode> constexpr auto pixels() {
     std::array<uint16_t,N*N> result{};
     for(int y=0;y<N;y++) for(int x=0;x<N;x++)
-        result[y*N+x]=rgb565(Music?music_pixel(x,y):gemini_pixel(x,y));
+        result[y*N+x]=rgb565(Mode==1?music_pixel(x,y):(Mode==0?gemini_pixel(x,y):local_pixel(x,y)));
     return result;
 }
-alignas(4) constexpr auto music_data=pixels<true>();
-alignas(4) constexpr auto gemini_data=pixels<false>();
+alignas(4) constexpr auto music_data=pixels<1>();
+alignas(4) constexpr auto gemini_data=pixels<0>();
+alignas(4) constexpr auto local_data=pixels<2>();
 lv_image_dsc_t descriptor(const uint16_t* data) {
     lv_image_dsc_t image{};
     image.header.magic=LV_IMAGE_HEADER_MAGIC;
@@ -77,4 +87,5 @@ lv_image_dsc_t descriptor(const uint16_t* data) {
 namespace emo_menu_icons {
 const lv_image_dsc_t& music() { static const auto d=descriptor(music_data.data()); return d; }
 const lv_image_dsc_t& gemini() { static const auto d=descriptor(gemini_data.data()); return d; }
+const lv_image_dsc_t& local() { static const auto d=descriptor(local_data.data()); return d; }
 }
