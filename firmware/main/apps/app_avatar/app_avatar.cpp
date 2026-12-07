@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "app_avatar.h"
+#include <apps/common/emo_local.h>
 #include "view/ws_call.h"
 #include <hal/hal.h>
 #include <mooncake.h>
@@ -64,30 +65,14 @@ void AppAvatar::onOpen()
 {
     mclog::tagInfo(getAppInfo().name, "on open");
 
-    // Create loading page
-    std::unique_ptr<view::LoadingPage> loading_page;
-    {
-        LvglLockGuard lock;
-        loading_page = std::make_unique<view::LoadingPage>(0xFF6699, 0x431525);
-    }
-
-    // Start avatar service
-    GetHAL().startWebSocketAvatarService([&](std::string_view msg) {
-        LvglLockGuard lock;
-        loading_page->setMessage(msg);
-    });
-    // GetHAL().startBleServer();
-
+    // Local AVATAR does not contact the unavailable M5Stack service.
     LvglLockGuard lock;
-
-    // Destroy loading page
-    loading_page.reset();
-
     // Create default avatar
     auto avatar = std::make_unique<avatar::DefaultAvatar>();
     avatar->init(lv_screen_active());
     avatar->getPanel()->onClick().connect([&]() { _screen_clicked_flag = true; });
     GetStackChan().attachAvatar(std::move(avatar));
+    emo_local::set_avatar_active(true);
 
     /* ------------------------------- BLE events ------------------------------- */
     GetHAL().onBleAvatarData.connect([&](const char* data) {
@@ -268,6 +253,8 @@ void AppAvatar::onClose()
     {
         LvglLockGuard lock;
 
+        emo_local::set_avatar_active(false);
+        GetStackChan().motion().stop();
         GetStackChan().resetAvatar();
         _video_window.reset();
 

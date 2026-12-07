@@ -34,6 +34,11 @@ void AppLauncher::onLauncherOpen()
 
 void AppLauncher::onLauncherRunning()
 {
+    if (emo_local::take_avatar_request()) {
+        for (const auto& props : getAppProps()) {
+            if (props.info.name == "AVATAR") { openApp(props.appID); return; }
+        }
+    }
     LvglLockGuard lock;
 
     if (_startup_worker) {

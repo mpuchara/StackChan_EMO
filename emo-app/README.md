@@ -1,43 +1,28 @@
-# StackChan EMO – local control v0.1
+# StackChan EMO – local control v0.2
 
-The robot serves the complete UI directly from its firmware, without CDN or cloud.
-Android is a small installable WebView client with a local IPv4 selector and no
-JavaScript native bridge. Both clients use the same robot-side API.
+The robot serves the web interface directly. Android displays the same page via
+WebView. Connect to the open StackChan-EMO-XXXX hotspot, visit
+http://192.168.4.1:8080, then configure home Wi-Fi. No panel code or AP password.
+On LAN, use the IP in LOCAL. HTTP is not encrypted. Anyone on the same network
+can change settings and operate the robot. Do not expose port 8080 to the Internet.
+Open AP exposes Wi-Fi setup traffic to nearby observers. Use it in private.
+Numeric Host and same-origin checks mitigate browser cross-origin attacks but
+are not authentication. Credentials are not returned by the API.
 
-## First setup
+## Features
+- Battery, brightness, speaker volume.
+- AVATAR: open from launcher (not from other running apps), select emotion.
+- MOVE: absolute yaw -90..90 and pitch 5..55; neutral position and stop.
+  The low-level pitch driver also clamps all position commands to 3..55 degrees.
+- DANCE: bounded 15-second local movement routine; stop; no music.
+- Xiaozhi: server configuration HTTPS URL (empty = upstream default), idle
+  shutdown, idle movement, shutdown while charging, optional AI autostart.
+  Community activation code UI restored; no automatic foreign firmware upgrade.
+  Start AI.AGENT on robot. Local API is stopped during native agent runtime.
+- Gemini: reload SD on missing key/error, lower SPI frequency and mount retries,
+  no formatting. Config file at /gemini.txt or /config/gemini.txt (FAT32).
+- Original M5Stack service pairing remains unsupported.
+- Android debug APK via workflow; existing WebView client can render new panel.
 
-1. Flash EMO (do not erase all flash; back up first).
-2. On the robot choose LOCAL. If there are no saved credentials, join the
-   StackChan-EMO-XXXX WPA2 hotspot with the password displayed on the robot.
-3. Open http://192.168.4.1:8080 or use 192.168.4.1 in the Android app.
-4. Enter the separate 16-hex-character code displayed on the robot. Save your
-   2.4 GHz Wi-Fi credentials. The robot restarts and tries to connect; if it
-   cannot connect within 35 seconds it starts its setup hotspot again.
-5. Rejoin your home Wi-Fi, open LOCAL, and use the new IP and code. Change Wi-Fi
-   in SETUP deliberately restarts provisioning.
-
-## MVP contract
-
-- GET / returns HTML/CSS/JS embedded in the robot.
-- GET /api/v1/status: IP, setup flag, battery, charging, speaker volume, brightness.
-- POST /api/v1/settings: integer volume 0..100 or brightness 5..100.
-- POST /api/v1/wifi: SSID/password, only on the WPA2 setup AP; restart follows.
-- All API requests require Authorization: Bearer <code shown on robot>.
-  The code changes on reboot. No CORS; numeric Host must match the robot IP.
-  The LAN connection is HTTP, not encrypted. Use a trusted LAN only; never
-  expose port 8080 to WAN. No credentials in the repository or query strings.
-- The prototype does not issue servo commands or remote AI/app launch.
-  Local HTTP is stopped when the stock AI agent takes over its network lifecycle.
-- MUSIC and GEMINI stay in the launcher. Their advanced controls will move into
-  the common API incrementally. Native M5Stack service features remain unsupported.
-
-Android source is under android/. The independent GitHub Actions workflow builds a
-debug-signed APK artifact. It is not a production-signed release; future debug
-builds may require uninstalling the previous APK. No iOS build yet.
-
-## Next phases
-
-Add authenticated device discovery and persistent device pairing, optional TLS
-and certificate pinning, then safe movement/face/LED controls, radio stations,
-Gemini configuration, and a native UI consuming the same versioned API.
-Validate hardware and Wi-Fi lifecycle before expanding remote motion controls.
+All new paths require device tests. API responses acknowledge queued requests;
+AVATAR commands require active AVATAR, except opening from the launcher.

@@ -11,6 +11,7 @@
 #include <hal/hal.h>
 #include <hal/hal_toggles.h>
 #include <apps/common/emo_local.h>
+#include <wifi_manager.h>
 
 using namespace mooncake;
 using namespace smooth_ui_toolkit;
@@ -29,7 +30,9 @@ extern "C" void app_main(void)
     ui_hal::on_get_tick([]() { return GetHAL().millis(); });
 
     // EMO starts the launcher so local provisioning never depends on cloud binding.
-    emo_local::start(GetHAL().consumeAppSetupRequest());
+    const bool forced_setup = GetHAL().consumeAppSetupRequest();
+    bool auto_ai = !forced_setup && GetHAL().getWarmRebootTarget()<0 && GetHAL().getXiaozhiConfig().startAiAgentOnBoot;
+    emo_local::start(forced_setup);
     const bool skip_mooncake = false;
 
     if (!skip_mooncake) {
@@ -58,6 +61,8 @@ extern "C" void app_main(void)
             emo_local::update();
             GetMooncake().update();
 
+            if(auto_ai && emo_local::setup_mode()) auto_ai=false;
+            if(auto_ai && WifiManager::GetInstance().IsConnected()) {auto_ai=false;GetHAL().requestXiaozhiStart();}
             if (GetHAL().isXiaozhiStartRequested()) {
                 break;
             }

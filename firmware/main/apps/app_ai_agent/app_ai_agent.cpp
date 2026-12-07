@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: MIT
  */
 #include "app_ai_agent.h"
+#include <wifi_manager.h>
 #include <hal/hal.h>
 #include <mooncake.h>
 #include <mooncake_log.h>
@@ -41,6 +42,12 @@ void AppAiAgent::onOpen()
 
     // Request to start Xiaozhi service
     // All apps will be uninstall in next mooncake update
+    if (!WifiManager::GetInstance().IsConnected()) {
+        LvglLockGuard lock;
+        view::pop_a_toast("Connect Wi-Fi in LOCAL first", view::ToastType::Error, 4000);
+        close();
+        return;
+    }
     GetHAL().requestXiaozhiStart();
 }
 

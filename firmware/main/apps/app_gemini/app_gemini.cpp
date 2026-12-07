@@ -574,7 +574,7 @@ bool AppGemini::read_key_from_sd(std::string& out_key, std::string& out_model, s
     } else {
         sdmmc_host_t host = SDSPI_HOST_DEFAULT();
         host.slot         = SPI3_HOST;
-        host.max_freq_khz = 12000;
+        host.max_freq_khz = 4000;
 
         sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
         slot_config.gpio_cs               = GPIO_NUM_4;
@@ -585,7 +585,13 @@ bool AppGemini::read_key_from_sd(std::string& out_key, std::string& out_model, s
         mount_config.max_files                        = 3;
         mount_config.allocation_unit_size             = 16 * 1024;
 
-        esp_err_t ret = esp_vfs_fat_sdspi_mount(SD_MOUNT_PT, &host, &slot_config, &mount_config, &card);
+        esp_err_t ret = ESP_FAIL;
+        for (int attempt=0; attempt<3; ++attempt) {
+            card=nullptr;
+            ret=esp_vfs_fat_sdspi_mount(SD_MOUNT_PT, &host, &slot_config, &mount_config, &card);
+            if(ret==ESP_OK)break;
+            GetHAL().delay(150);
+        }
         if (ret != ESP_OK) {
             ESP_LOGI(TAG, "microSD not mounted (%s); will check NVS", esp_err_to_name(ret));
             return false;
@@ -604,6 +610,7 @@ bool AppGemini::read_key_from_sd(std::string& out_key, std::string& out_model, s
         std::vector<std::string> lines;
         while (std::fgets(line, sizeof(line), f)) {
             std::string trimmed = trim_line(line);
+            if (trimmed.rfind("\xEF\xBB\xBF", 0)==0) trimmed.erase(0,3);
             if (!trimmed.empty() && trimmed[0] != '#') {
                 lines.push_back(trimmed);
                 if (lines.size() >= 3) {
@@ -2427,7 +2434,7 @@ void AppGemini::on_primary_button()
             break;
         case SessionState::Error:
             _muted        = false;
-            _want_connect = true;
+            on_retry_button();
             break;
         case SessionState::Ready:
             // Unmute & resume hands-free listening
@@ -2929,7 +2936,7 @@ void AppGemini::build_ui()
         "Gemini Free API Key Required\n"
         "1. Get free key: aistudio.google.com\n"
         "2. Save in /sd/gemini.txt on microSD\n"
-        "3. Insert SD card and tap RETRY");
+        "3. Insert SD card and tap RELOAD SD");
 
     // Live caption / status box (y = 154 .. 188)
     _sub_box = lv_obj_create(_root_cont);
@@ -3249,7 +3256,7 @@ void AppGemini::refresh_ui(uint32_t now)
             case SessionState::NeedKey:
                 badge_txt = "GEMINI  SETUP";
                 badge_col = COL_AMBER;
-                btn_txt   = "RETRY";
+                btn_txt   = "RELOAD SD";
                 btn_col   = COL_GEMINI_BLUE;
                 break;
             case SessionState::ConnectingWifi:
@@ -3303,7 +3310,7 @@ void AppGemini::refresh_ui(uint32_t now)
             case SessionState::Error:
                 badge_txt = "GEMINI  ERROR";
                 badge_col = COL_RED;
-                btn_txt   = LV_SYMBOL_REFRESH " RETRY";
+                btn_txt   = LV_SYMBOL_REFRESH " RELOAD SD";
                 btn_col   = COL_RED_DK;
                 break;
         }

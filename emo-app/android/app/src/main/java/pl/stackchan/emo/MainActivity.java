@@ -59,7 +59,7 @@ public class MainActivity extends Activity {
         Button connect=button("Połącz");layout.addView(connect);
         connect.setOnClickListener(v->{String candidate=input.getText().toString().trim();if(!privateIpv4(candidate)){input.setError("Wpisz lokalny adres IPv4, np. 192.168.1.20");return;}
             getPreferences(MODE_PRIVATE).edit().putString("host",candidate).apply();openRobot(candidate);});
-        layout.addView(text("Pierwsze uruchomienie: połącz telefon z zabezpieczonym hotspotem robota, następnie użyj 192.168.4.1. Kod dostępu wpiszesz w panelu. Nie udostępniaj portu robota w internecie.",14));
+        layout.addView(text("Pierwsze uruchomienie: połącz telefon z otwartym hotspotem robota, następnie użyj 192.168.4.1. Panel nie wymaga hasła. Nie udostępniaj portu robota w internecie.",14));
     }
     private boolean allowed(Uri url){return "http".equals(url.getScheme())&&host.equals(url.getHost())&&url.getPort()==8080&&url.getUserInfo()==null;}
     private void openRobot(String candidate){
