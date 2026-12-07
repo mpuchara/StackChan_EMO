@@ -34,7 +34,7 @@ async function api(path,body){
 }
 async function status(){
  const s=await api("status");$("login").hidden=true;$("setup").hidden=!s.setup;$("panel").hidden=s.setup;
- $("status").textContent="Bateria: "+s.battery+"% | "+(s.charging?"ładowanie":"zasilanie bateryjne")+" | "+s.ip;
+ $("status").textContent="Bateria: "+s.battery+"% | "+(s.charging?"ładowanie":"zasilanie bateryjne")+" | "+s.ip+" | EMO "+(s.build||"?");
  if(document.activeElement!==$("volume"))$("volume").value=s.volume;
  if(document.activeElement!==$("brightness"))$("brightness").value=Math.max(5,s.brightness);
  $("voltext").textContent=s.volume+"%";$("brtext").textContent=s.brightness+"%";

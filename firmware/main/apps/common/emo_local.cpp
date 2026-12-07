@@ -72,6 +72,7 @@ esp_err_t status(httpd_req_t* r) {
     cJSON* j=cJSON_CreateObject();if(!j)return reply(r,"500 Internal Server Error","{}");
     {
         std::lock_guard<std::mutex> lock(guard);
+        cJSON_AddStringToObject(j,"build",EMO_BUILD_ID);
         cJSON_AddBoolToObject(j,"setup",in_setup.load());
         cJSON_AddStringToObject(j,"ip",ip.c_str());
         cJSON_AddNumberToObject(j,"battery",snap.battery);

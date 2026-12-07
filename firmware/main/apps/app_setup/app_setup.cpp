@@ -128,6 +128,7 @@ void AppSetup::onOpen()
                          _worker       = std::make_unique<FwVersionWorker>();
                      }
                  }},
+                {"EMO build " EMO_BUILD_ID, []() {}},
                 {"Check for Updates",
                  [&]() {
                      _destroy_menu    = true;

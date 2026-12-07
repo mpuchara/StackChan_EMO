@@ -96,3 +96,23 @@ jobs:
         id: deployment
         with:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Verify the publicly served build and firmware bytes
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://mpuchara.github.io/StackChan_EMO"
+          installer=$(jq -r .installer site/build.json)
+          manifest=$(jq -r .manifest site/build.json)
+          app=$(jq -r '.builds[0].parts[] | select(.offset == 131072) | .path' "site/$manifest")
+          for attempt in {1..18}; do
+            if curl -fsSL --max-time 30 "$base/$installer" -o /tmp/emo-installer.html && cmp -s /tmp/emo-installer.html "site/$installer" &&
+               curl -fsSL --max-time 30 "$base/$manifest" -o /tmp/emo-manifest.json && cmp -s /tmp/emo-manifest.json "site/$manifest" &&
+               curl -fsSL --max-time 60 "$base/$app" -o /tmp/emo-app.bin && cmp -s /tmp/emo-app.bin "site/$app"; then
+              echo "Verified published installer, manifest and app binary: $base/$installer"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Public installer or firmware bytes do not match this build."
+          exit 1

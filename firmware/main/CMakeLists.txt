@@ -339,6 +339,13 @@ idf_component_register(SRCS ${SOURCES}
                         smooth_ui_toolkit
                     )
 
+# Independently identify EMO builds without changing the upstream firmware version.
+set(EMO_BUILD_ID "local")
+if("$ENV{GITHUB_SHA}" MATCHES "^[0-9a-f]+$")
+    string(SUBSTRING "$ENV{GITHUB_SHA}" 0 12 EMO_BUILD_ID)
+endif()
+target_compile_definitions(${COMPONENT_LIB} PRIVATE EMO_BUILD_ID="${EMO_BUILD_ID}")
+
 target_compile_features(${COMPONENT_LIB} PUBLIC cxx_std_23)
 target_compile_options(${COMPONENT_LIB} PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-std=gnu++23>)
 

@@ -18,18 +18,17 @@ small{color:#a7b6cb}.warning{border-left:3px solid #e8ba6e;padding-left:14px}
 <body><main>
 <div class="badge">STACKCHAN EMO · LOCAL + MUSIC + GEMINI</div>
 <h1>Instalator StackChan</h1>
-<p id="version">M5Stack StackChan / CoreS3 (ESP32-S3)</p>
+<p id="version"><strong>Firmware __EMO_LABEL__</strong> · ESP32-S3</p>
+<p>Po instalacji sprawdź w SETUP → Firmware pozycję <strong>EMO build __EMO_BUILD__</strong>. Musi odpowiadać tej stronie. <a href="./__EMO_INSTALLER__">Bezpośredni adres tej kompilacji</a>.</p>
 <p>Jedna wersja firmware, budowana bezpośrednio z naszego repozytorium. Oficjalna baza M5Stack v1.6.2 z dwoma dodatkowymi aplikacjami: MUSIC (radio i muzyka) oraz GEMINI (Live). Zachowano oryginalny launcher i dodano LOCAL: panel WWW generowany przez robota, konfiguracja Wi-Fi i podstawowe sterowanie.</p>
 <p class="warning"><strong>Uwaga: firmware EMO nie obsługuje oficjalnego parowania z StackChan World.</strong> M5Stack nie udostępnia produkcyjnego modułu uwierzytelniania w kodzie publicznym. <a href="https://github.com/m5stack/StackChan/issues/134">Potwierdzenie producenta</a>. Zamiast niej wybierz LOCAL na robocie i skorzystaj z panelu WWW lub <a href="https://github.com/mpuchara/StackChan_EMO/actions/workflows/emo-android.yml">naszej aplikacji Android (APK w artefaktach)</a>. Jeśli potrzebujesz oficjalnej aplikacji, użyj <a href="https://burner.m5stack.com/device/stackchan">fabrycznego firmware w M5Burner</a>.</p>
 <p class="warning"><strong>Przed instalacją wykonaj kopię całej pamięci flash (16 MB).</strong> W instalatorze nie zaznaczaj opcji kasowania całej pamięci. Zapisujemy zakresy z kompilacji, pomijając partycję NVS, ale zapis innych partycji może zmienić konfigurację. Zachowanie NVS nie przywraca oficjalnego uwierzytelniania.</p>
 <ol><li>Otwórz stronę w Chrome lub Edge na komputerze.</li><li>Podłącz robota przewodem USB-C do transmisji danych.</li><li>Kliknij „Zainstaluj firmware” i wybierz port szeregowy.</li></ol>
-<esp-web-install-button manifest="./manifest.json">
+<esp-web-install-button manifest="./__EMO_MANIFEST__">
 <button slot="activate">Zainstaluj firmware</button>
 <span slot="unsupported">Użyj Chrome lub Edge z obsługą Web Serial.</span>
 <span slot="not-allowed">Instalacja wymaga HTTPS.</span>
 </esp-web-install-button>
-<p><a href="./stackchan-merged.bin" download>Pobierz pełny obraz BIN</a> (ręczne odtwarzanie, adres 0x0; może nadpisać NVS) · <a href="./SHA256SUMS.txt">SHA-256</a></p>
+<p><a href="./__EMO_MERGED__" download>Pobierz pełny obraz BIN</a> (ręczne odtwarzanie, adres 0x0; może nadpisać NVS) · <a href="./SHA256SUMS.txt">SHA-256</a></p>
 <small><a href="https://github.com/mpuchara/StackChan_EMO">Nasze repozytorium</a> · <a href="https://github.com/m5stack/StackChan/tree/28b9f0c8bd6acd81cb3c70f1a93c3e373b39d400">Oficjalne źródło bazowe</a> · <a href="./build.json">Informacje o kompilacji</a></small>
-</main><script>
-fetch("./build.json").then(r=>{if(!r.ok)throw Error();return r.json()}).then(b=>{document.querySelector("#version").textContent="Firmware "+b.version+" · "+b.commit.slice(0,7)+" · ESP32-S3"}).catch(()=>{});
-</script></body></html>
+</main></body></html>
